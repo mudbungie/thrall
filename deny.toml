@@ -33,7 +33,11 @@ ignore = []
 #                   to be here or `ring` is rejected.
 #   ISC             `ring`'s other half, and `untrusted` and `rustls-webpki`
 #                   outright. These are the certificate-verification path.
-#   BSD-3-Clause    `subtle`, the constant-time primitives under `ring`.
+#   BSD-3-Clause    `subtle`, the constant-time primitives under `rustls`.
+#
+# bl-9e29 moved rustls onto `aws-lc-rs` and brought NO new value: `aws-lc-rs`
+# is "ISC AND (Apache-2.0 OR ISC)", and `aws-lc-sys` 0.47 an AND of ISC,
+# Apache-2.0, MIT and BSD-3-Clause with OR terms this list already satisfies.
 #   Unlicense       `memchr`, under `serde_json`.
 #   CDLA-Permissive-2.0   `webpki-roots` (bl-bc2c, operator approval
 #                   2026-11-11): the licence Mozilla's root list is
@@ -56,22 +60,23 @@ allow = [
 multiple-versions = "warn"
 wildcards = "deny"
 
-# TLS stack ban, rustls-only, and it is armed BEFORE any TLS arrives. thrall's
-# wire is mTLS (bl-a4a5), so exactly one stack will ever be approved. OpenSSL
-# (`openssl-sys`) and the system TLS bridge (`native-tls`) are a C toolchain
-# dependency and a non-portable one; either breaks the single-binary story that
-# is most of why a foot is easy to install on a box nobody administers for you.
+# TLS stack ban, rustls-only. thrall's wire is mTLS (bl-a4a5), so exactly one
+# stack will ever be approved. OpenSSL (`openssl-sys`) and the system TLS
+# bridge (`native-tls`) link a library the box must already hold, and a
+# non-portable one; either breaks the single-binary story that is most of why
+# a foot is easy to install on a box nobody administers for you. Both match
+# nothing today, by design.
 #
-# `aws-lc-sys` is here for a subtler reason: rustls' DEFAULT features select
-# `aws-lc-rs`, whose sys crate builds C. The approved manifest line takes
-# `default-features = false` with `ring` for exactly that reason — but a later
-# manifest edit that dropped the flag would pull the C toolchain back in
-# silently, and no other gate would say so. Banning the sys crate makes that
-# edit fail here instead. All three match nothing today, by design.
+# **`aws-lc-sys` WAS on this list, and the ban was lifted on 2026-12-03**
+# (bl-9e29, operator ruling). It was banned for one reason — it builds C, and
+# rustls' default features select it — while `ring` was the approved provider.
+# `ring` has no post-quantum key exchange in any version; `aws-lc-rs` has the
+# hybrid `X25519MLKEM768`. A C compiler at build time is the accepted price of
+# a wire that a recorded session cannot be opened from later, and `aws-lc-sys`
+# is statically linked, so the single binary is still single.
 deny = [
     { crate = "openssl-sys" },
     { crate = "native-tls" },
-    { crate = "aws-lc-sys" },
 ]
 
 [sources]

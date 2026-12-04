@@ -43,6 +43,7 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
@@ -104,6 +105,14 @@ impl Server {
         Self::scripted(dir, protocol, FLOOR, script.collect())
     }
 
+    /// **A server under a `provider` the test chose**, answering one dial —
+    /// which is how the far end is made to offer one key-exchange group and
+    /// no other.
+    pub(crate) fn offering(dir: &Path, provider: Arc<CryptoProvider>) -> Self {
+        let script = vec![Dial::Answers(Vec::new())];
+        Self::served(dir, crate::corpus::PROTOCOL, FLOOR, script, provider)
+    }
+
     /// A server that states its version, takes what the foot says — and then
     /// **goes away mid-conversation**. One connection, and then the port is
     /// gone too.
@@ -141,7 +150,18 @@ impl Server {
     /// they are dialled — each on a thread of its own, because a pushing foot
     /// holds its read open while its jobs dial to post.
     fn scripted(dir: &Path, protocol: u32, edition: u32, script: Vec<Dial>) -> Self {
-        let config = server_config(dir);
+        Self::served(dir, protocol, edition, script, tls::provider())
+    }
+
+    /// [`scripted`](Self::scripted), under `provider`.
+    fn served(
+        dir: &Path,
+        protocol: u32,
+        edition: u32,
+        script: Vec<Dial>,
+        provider: Arc<CryptoProvider>,
+    ) -> Self {
+        let config = server_config(dir, provider);
         let (listener, seen) = bound(dir);
         let recorded = Arc::clone(&seen);
         let preface = json!({ "protocol": protocol, "edition": edition });
@@ -240,8 +260,7 @@ fn hear(tls: &mut StreamOwned<ServerConnection, TcpStream>, seen: &Arc<Mutex<Vec
 /// certificate the operator CA issued. Requiring one is the point — a stand-in
 /// that accepted an anonymous connection would prove nothing about the channel
 /// thrall actually opens.
-fn server_config(dir: &Path) -> Arc<ServerConfig> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+fn server_config(dir: &Path, provider: Arc<CryptoProvider>) -> Arc<ServerConfig> {
     let anchors = tls::anchors(&dir.join(material::ANCHORS)).expect("the operator CA");
     let verifier =
         WebPkiClientVerifier::builder_with_provider(Arc::new(anchors), Arc::clone(&provider))

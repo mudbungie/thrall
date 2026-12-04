@@ -5,7 +5,8 @@
 //! it. That is the whole difference from the carried pair this replaces —
 //! a copy of the registration URL is not the device.
 //!
-//! **`ring` and nothing else.** It is the provider `rustls` already links:
+//! **`ring` and nothing else.** It was the provider `rustls` linked until
+//! bl-9e29 moved the TLS stack to `aws-lc-rs`, and it stays for this file:
 //! it generates the P-256 key as PKCS#8, which is the form `rustls` reads a
 //! client key in, and hashes the word. What `ring` does not do is wrap a
 //! public key as `SubjectPublicKeyInfo` or write PEM, and both are small and

@@ -51,24 +51,25 @@
 # links only libSystem crosses cleanly; one that links any Apple framework
 # fails at the link step with "unable to find framework", and there is no
 # lawful way to supply the frameworks on a Linux builder. thrall links none:
-# `rustls`/`ring` and `serde_json` over std, and nothing that reaches for a
+# `rustls` over `aws-lc-rs`, `ring` and `serde_json` over std, and nothing that reaches for a
 # framework. That is why the foot's artifact is producible here and why a
 # component with a window is not (yog DESIGN §10).
 #
-# AND IT IS A C TOOLCHAIN, DELIBERATELY. `deny.toml` bans `openssl-sys`,
-# `native-tls` and `aws-lc-sys` to stop a C toolchain arriving IMPLICITLY,
-# through a dependency edge nobody reviewed. This one arrives explicitly, in a
+# AND IT IS A C TOOLCHAIN, DELIBERATELY. `deny.toml` bans `openssl-sys` and
+# `native-tls` to stop a second TLS stack arriving IMPLICITLY, through a
+# dependency edge nobody reviewed. This compiler arrives explicitly, in a
 # file that argues for it, pinned by version and sha256, in a build stage that
 # is discarded — and the Linux `Containerfile` already installs `musl-dev` for
-# `ring` on exactly the same terms. The posture is against the accident, not
-# against the compiler.
+# `aws-lc-sys` and `ring` on exactly the same terms. It is also what compiles
+# `aws-lc-sys` FOR the mac: `zig cc` is the target's C compiler as well as the
+# linker, and that crate's C and arm64 assembly cross through it (bl-9e29).
 # ---------------------------------------------------------------------------
 
 # Stage 1 — build. The same digest-pinned base as `Containerfile`, so the mac
 # artifact and the Linux image are compiled by one rustc.
 FROM docker.io/library/rust:1.95.0-alpine3.22@sha256:064dfc925d68d1a63f4fd2871bd7dc6e6ea56692989a487185855d62885d90aa AS build
 
-# `musl-dev` for the host side of `ring`'s build script; `curl`, `tar` and `xz`
+# `musl-dev` for the host side of the `aws-lc-sys` and `ring` build scripts; `curl`, `tar` and `xz`
 # to fetch and unpack the pinned zig.
 RUN apk add --no-cache musl-dev curl tar xz
 
@@ -121,6 +122,9 @@ WORKDIR /src
 # (bl-c618). Without them this stage does not compile.
 COPY Cargo.toml Cargo.lock PROTOCOL build.rs ./
 COPY src ./src
+# The example tool document is compiled in (`src/config.rs` includes it), so
+# it is a build input too; without it this stage has not compiled since bl-8ec8.
+COPY docs/tools.example.json ./docs/tools.example.json
 
 # THE MACOS FLOOR IS NOT ASKED FOR, IT IS READ BACK. rustc passes
 # `-mmacosx-version-min=11.0.0` and the pinned zig ignores it, stamping its own

@@ -685,11 +685,12 @@ linker flags `zig cc` will not take) is pinned exactly and installed
 `--locked`.
 
 **And yes, it is a C toolchain, deliberately.** `deny.toml` bans
-`openssl-sys`, `native-tls` and `aws-lc-sys` to stop a C toolchain arriving
-*implicitly*, through a dependency edge nobody reviewed. This one arrives
+`openssl-sys` and `native-tls` to stop a second TLS stack arriving
+*implicitly*, through a dependency edge nobody reviewed. This compiler arrives
 explicitly, in a file that argues for it, in a build stage that is discarded —
-and `Containerfile` already installs `musl-dev` for `ring` on the same terms.
-The posture is against the accident, not against the compiler.
+and `Containerfile` already installs `musl-dev` for `aws-lc-sys` and `ring` on
+the same terms. (`aws-lc-sys` was banned too until 2026-12-03, when the ban was
+lifted for post-quantum key exchange — bl-9e29, and `deny.toml` says why.)
 
 ### The limit that comes with it
 
@@ -699,8 +700,8 @@ crosses cleanly; one that links any Apple framework fails at the link step with
 *"unable to find framework"*, and there is no lawful way to supply the
 frameworks on a Linux builder.
 
-**thrall links none of them.** Its dependency set is `rustls`/`ring` and
-`serde_json` over std, and the verified artifact loads exactly three system
+**thrall links none of them.** Its dependency set is `rustls` over `aws-lc-rs`, `ring`
+and `serde_json` over std, and the verified artifact loads exactly three system
 libraries, all under `/usr/lib`. That is not luck — it is the same
 single-binary discipline the approved dependency set in `Cargo.toml` is written
 to keep, and it is what makes the foot the component whose mac build a Linux

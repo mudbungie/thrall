@@ -375,7 +375,9 @@ that is worth more than a gate that implies otherwise.
   itself, and no long-lived registry credential is stored in this repository.
 - Never add a dependency that is not on the approved set. **`Cargo.toml`'s
   `[dependencies]` comment is that set** (bl-e5ba, approved 2026-08-29): rustls
-  with `ring` and no default features, `serde_json`, `thiserror`, `ring` named
+  with `aws-lc-rs` and `prefer-post-quantum` (bl-9e29, approved 2026-12-03: the
+  ban on `aws-lc-sys` was lifted because `ring` has no post-quantum key
+  exchange and `aws-lc-rs` has the hybrid `X25519MLKEM768`), `serde_json`, `thiserror`, `ring` named
   directly, and `webpki-roots` (bl-bc2c, approved 2026-11-11: the public web's
   roots, for `thrall register`'s one HTTPS request and nothing else) — each
   landing in the manifest with the ball that first LINKS it, never in advance.

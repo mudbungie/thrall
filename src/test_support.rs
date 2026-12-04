@@ -32,6 +32,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use rustls::crypto::{CryptoProvider, SupportedKxGroup};
+
 /// The stand-in for the registration door.
 pub(crate) mod door;
 /// The operator's out-of-channel act, performed by the suite.
@@ -195,3 +197,13 @@ impl Drop for Scratch {
 
 #[cfg(test)]
 mod tests;
+
+/// **A peer's provider that offers `group` and no other** — the far end of
+/// the two rollout orders (bl-9e29): a server that speaks only the hybrid
+/// post-quantum group, and one that predates it and speaks only X25519.
+pub(crate) fn only(group: &'static dyn SupportedKxGroup) -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
+        kx_groups: vec![group],
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    })
+}

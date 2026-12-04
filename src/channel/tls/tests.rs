@@ -1,8 +1,16 @@
 //! The mTLS configuration, and every way provisioned bytes can fail to be one.
 
-use super::{anchors, client_config, identity};
-use crate::channel::material::{ANCHORS, CHAIN, KEY};
-use crate::test_support::{Scratch, mint};
+use std::sync::Arc;
+
+use rustls::crypto::aws_lc_rs::kx_group::{X25519, X25519MLKEM768};
+use rustls::crypto::{CryptoProvider, SupportedKxGroup};
+use rustls::{ClientConnection, NamedGroup};
+
+use super::{anchors, client_config, identity, provider};
+use crate::channel::material::{ANCHORS, CHAIN, KEY, read_dir};
+use crate::channel::{connect, server_name};
+use crate::test_support::server::Server;
+use crate::test_support::{Scratch, mint, only};
 
 /// PEM armour around `body`, so a test can hand the reader something that is
 /// shaped like a certificate and is not one.
@@ -129,4 +137,41 @@ fn a_configuration_with_unreadable_anchors_refuses() {
         scratch.join(ANCHORS).is_file(),
         "the operator's real anchors are untouched"
     );
+}
+
+/// The key-exchange group this foot's configuration settles on with a server
+/// under `far`: a real listener and a real mTLS handshake, run to its end.
+fn agreed(far: Arc<CryptoProvider>) -> NamedGroup {
+    let scratch = Scratch::new();
+    mint::material(scratch.path());
+    let _server = Server::offering(scratch.path(), far);
+    let held = read_dir(scratch.path())
+        .expect("readable")
+        .expect("provisioned");
+    let at = held.address.first().expect("the bound address");
+    let config = client_config(&held).expect("a configuration");
+    let mut conn =
+        ClientConnection::new(config, server_name(at).expect("a name")).expect("a client");
+    let mut tcp = connect(at).expect("dialled");
+    while conn.is_handshaking() {
+        conn.complete_io(&mut tcp).expect("the handshake");
+    }
+    conn.negotiated_key_exchange_group()
+        .map(SupportedKxGroup::name)
+        .expect("a group")
+}
+
+/// **The wire's key exchange is post-quantum first, and an older server is
+/// still reached** (bl-9e29). The hybrid group leads what this foot offers; a
+/// server offering nothing else is reached on it, so it really is offered; a
+/// server offering everything settles on it, so it really is preferred; and a
+/// server that predates it and offers only X25519 is reached all the same,
+/// because the two ends roll out separately and either may be first.
+#[test]
+fn the_wire_prefers_the_hybrid_group_and_still_reaches_an_x25519_server() {
+    let leads = provider().kx_groups.first().map(|group| group.name());
+    assert_eq!(leads, Some(NamedGroup::X25519MLKEM768));
+    assert_eq!(agreed(only(X25519MLKEM768)), NamedGroup::X25519MLKEM768);
+    assert_eq!(agreed(provider()), NamedGroup::X25519MLKEM768);
+    assert_eq!(agreed(only(X25519)), NamedGroup::X25519);
 }

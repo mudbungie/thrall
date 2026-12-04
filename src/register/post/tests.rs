@@ -5,7 +5,8 @@ use crate::channel::material::ANCHORS;
 use crate::channel::tls;
 use crate::register::url;
 use crate::test_support::door::{self, Door};
-use crate::test_support::{Scratch, mint};
+use crate::test_support::{Scratch, mint, only};
+use rustls::crypto::aws_lc_rs::kx_group::{X25519, X25519MLKEM768};
 
 /// The request is the door's one line, a `Content-Length` it requires, and
 /// the body — nothing chunked, and the connection is asked to close.
@@ -50,4 +51,20 @@ fn a_reply_that_never_ends_is_read_up_to_the_cap() {
         .expect("a 200");
     assert!(read.len() < usize::try_from(CAP).expect("fits"), "bounded");
     assert!(read.starts_with("xxxx"));
+}
+
+/// **The door is reached post-quantum, and an older door is still reached**
+/// (bl-9e29): a door offering only the hybrid `X25519MLKEM768` takes the
+/// claim, and so does one offering only X25519.
+#[test]
+fn a_door_offering_only_the_hybrid_group_or_only_x25519_is_reached() {
+    for group in [X25519MLKEM768, X25519] {
+        let scratch = Scratch::new();
+        mint::material(scratch.path());
+        let answer = Box::new(|_: &str| door::ok("{}"));
+        let door = Door::offering(scratch.path(), only(group), answer);
+        let roots = tls::anchors(&scratch.join(ANCHORS)).expect("the root");
+        let read = post(&url::parse(&door.url).expect("read"), "{}", roots).expect("posted");
+        assert_eq!(read.as_deref(), Some("{}"), "{:?}", group.name());
+    }
 }

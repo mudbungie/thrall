@@ -45,8 +45,7 @@ pub(super) fn post(
 ) -> Result<Option<String>, String> {
     let at = &door.address;
     let unreached = |what: String| format!("{at}: the registration could not be posted: {what}");
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
+    let config = ClientConfig::builder_with_provider(crate::channel::tls::provider())
         .with_safe_default_protocol_versions()
         .map_err(|e| unreached(e.to_string()))?
         .with_root_certificates(roots)

@@ -16,6 +16,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rustls::crypto::CryptoProvider;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 
 use crate::channel::tls;
@@ -37,9 +38,14 @@ impl Door {
     /// Bind loopback under the server leaf minted in `dir`, and answer the
     /// one connection that arrives with `answer`.
     pub(crate) fn start(dir: &Path, answer: Answer) -> Self {
+        Self::offering(dir, tls::provider(), answer)
+    }
+
+    /// [`start`](Self::start), under a `provider` the test chose — which is
+    /// how a door is made to offer one key-exchange group and no other.
+    pub(crate) fn offering(dir: &Path, provider: Arc<CryptoProvider>, answer: Answer) -> Self {
         let pair = |ext: &str| dir.join(format!("{}.{ext}", super::mint::SERVER));
         let (chain, key) = tls::identity(&pair("pem"), &pair("key")).expect("the server pair");
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .expect("tls versions")

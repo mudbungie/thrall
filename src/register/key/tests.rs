@@ -56,7 +56,7 @@ fn a_made_key_is_one_the_wire_can_present() {
     assert_eq!(made.spki.len(), 91);
     let private = PrivateKeyDer::from_pem_slice(made.private.as_bytes()).expect("PKCS#8 PEM");
     assert!(matches!(private, PrivateKeyDer::Pkcs8(_)));
-    let signer = rustls::crypto::ring::sign::any_ecdsa_type(&private).expect("a P-256 key");
+    let signer = rustls::crypto::aws_lc_rs::sign::any_ecdsa_type(&private).expect("a P-256 key");
     let stated = signer.public_key().expect("its public half");
     assert_eq!(stated.as_ref(), made.spki.as_slice());
     assert_ne!(make().expect("made").spki, made.spki);

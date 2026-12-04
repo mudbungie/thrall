@@ -7,7 +7,7 @@
 # image" for the mount contract this file implements.
 #
 # Two stages. The build stage is the pinned toolchain and the C toolchain
-# `ring` needs; the runtime stage is a base with a shell, carrying the one
+# `aws-lc-sys` and `ring` need; the runtime stage is a base with a shell, carrying the one
 # static binary. Nothing from the build stage survives into it.
 
 # ---------------------------------------------------------------------------
@@ -22,9 +22,11 @@
 FROM docker.io/library/rust:1.95.0-alpine3.22@sha256:064dfc925d68d1a63f4fd2871bd7dc6e6ea56692989a487185855d62885d90aa AS build
 
 # `musl-dev` is not optional and not incidental: `rustls` is linked with the
-# `ring` provider (Cargo.toml's approved set says why `ring` and not
-# `aws-lc-rs`), and ring compiles C. This is the one C toolchain the build
-# needs and the runtime stage carries none of it.
+# `aws-lc-rs` provider (Cargo.toml's approved set says why — post-quantum key
+# exchange, bl-9e29), and both its `aws-lc-sys` and `ring` compile C. The base
+# image's `gcc` and these headers are the whole of it: `aws-lc-sys` builds
+# through `cc` on this target, with bindings it ships, so there is no cmake,
+# NASM or bindgen here. The runtime stage carries none of it.
 RUN apk add --no-cache musl-dev
 
 WORKDIR /src
@@ -57,6 +59,9 @@ RUN set -eu; \
 # (bl-c618). Without them this stage does not compile.
 COPY Cargo.toml Cargo.lock PROTOCOL build.rs ./
 COPY src ./src
+# The example tool document is compiled in (`src/config.rs` includes it), so
+# it is a build input too; without it this stage has not compiled since bl-8ec8.
+COPY docs/tools.example.json ./docs/tools.example.json
 RUN cargo build --release --locked
 
 # ---------------------------------------------------------------------------

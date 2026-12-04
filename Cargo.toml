@@ -93,13 +93,19 @@ include = [
 # fresh approval. Each approved crate lands in this table with the ball that
 # first LINKS it, never before:
 #
-#   rustls — `default-features = false`, features `ring`, `std`, `tls12`,
-#     `logging`. The wire is mTLS (bl-a4a5) and nothing else may provide it.
-#     `default-features = false` is load-bearing, not tidiness: rustls' default
-#     features select `aws-lc-rs`, whose `aws-lc-sys` builds C and breaks the
-#     single-binary story that is most of why a foot is easy to install on a
-#     box nobody administers for you. `ring` is the approved provider and the
-#     one substitution that is NOT at the linking ball's discretion.
+#   rustls — `default-features = false`, features `aws-lc-rs`,
+#     `prefer-post-quantum`, `std`, `tls12`, `logging`. The wire is mTLS
+#     (bl-a4a5) and nothing else may provide it. **The provider was `ring`
+#     until bl-9e29 (operator ruling 2026-12-03), and `aws-lc-sys` was banned
+#     in `deny.toml`** — only because it builds C. The ruling lifted that ban
+#     for post-quantum key exchange: `ring` has no post-quantum group in any
+#     version (X25519, P-256 and P-384 are all it offers), `aws-lc-rs` has the
+#     hybrid `X25519MLKEM768`, and a C compiler at build time is the accepted
+#     price — the same compiler `ring` already needed, and no cmake, NASM or
+#     bindgen on any target this repo ships. `prefer-post-quantum` is what
+#     orders the hybrid FIRST among the groups offered; without it the group
+#     is offered last and an X25519 peer wins. The provider is the one
+#     substitution that is NOT at a linking ball's discretion.
 #   serde_json — the wire is JSON, and a tool's `input_schema` is JSON Schema
 #     carried verbatim (bl-05fe). Hand-rolling a parser for a security boundary
 #     is worse than a dependency.
@@ -107,11 +113,14 @@ include = [
 #     `anyhow`, is NOT approved: thrall's `main.rs` is a thin entry with no
 #     error-plumbing layer that would justify one.
 #   ring — NAMED DIRECTLY since bl-0a8b, on the argument yog bl-df31 made for
-#     the server: it is the provider rustls above already links, so the manifest
+#     the server: it was the provider rustls above linked, so the manifest
 #     gained a line and the lockfile an edge — no crate, no licence, no
 #     advisory. Since bl-bc2c its one tenant is `thrall register` (yog REMOTE
 #     §15.1): the P-256 key this box makes, as PKCS#8, and the SHA-256 the
-#     confirmation word is read off.
+#     confirmation word is read off. **Since bl-9e29 that argument no longer
+#     holds**: rustls links `aws-lc-rs`, so `ring` is a crate of its own here,
+#     kept for that one tenant because the ruling that moved the provider left
+#     the registration key out of scope.
 #   webpki-roots — `"1"`, the ONE new crate of bl-bc2c and an approved
 #     exception to the zero-new-dependencies line: operator ruling 2026-11-11,
 #     with yog REMOTE §15. `thrall register` posts to a door whose certificate
@@ -140,22 +149,21 @@ include = [
 #     library is a capability the design says this component must not have.
 #
 # `deny.toml` bans the TLS stacks that must never arrive (openssl-sys,
-# native-tls, aws-lc-sys), so a manifest edit that quietly widened this
-# approval — dropping `default-features = false`, most of all — fails the gate
-# instead of silently re-acquiring a C toolchain. The bans are armed now,
-# before any of the above exists.
+# native-tls), so a manifest edit that quietly widened this approval fails the
+# gate instead of silently acquiring a second stack. `aws-lc-sys` was on that
+# list until bl-9e29 lifted it (2026-12-03) for post-quantum key exchange.
 [dependencies]
-# The wire is mTLS and nothing else may provide it (bl-a4a5). The three feature
-# terms are the approval's, not this ball's: `default-features = false` because
-# rustls' defaults select `aws-lc-rs`, whose sys crate builds C and breaks the
-# single-binary story; `ring` because it is the approved provider and the one
-# substitution that is not at a linking ball's discretion; `std` and `tls12`
-# because the channel is synchronous `std::net` and the server's safe default
-# protocol versions include TLS 1.2. `deny.toml` bans `aws-lc-sys` outright, so
-# an edit that dropped the flag fails the gate rather than quietly re-acquiring
-# a C toolchain.
+# The wire is mTLS and nothing else may provide it (bl-a4a5). The feature terms
+# are the approval's, not a linking ball's: `aws-lc-rs` because it is the
+# provider with a post-quantum key exchange, and `prefer-post-quantum` because
+# that is what puts the hybrid `X25519MLKEM768` first (bl-9e29, the approved
+# set above); `std` and `tls12` because the channel is synchronous `std::net`
+# and the server's safe default protocol versions include TLS 1.2.
+# `default-features = false` so every one of them is stated here rather than
+# inherited: the property a test proves should not rest on an upstream default.
 rustls = { version = "0.23", default-features = false, features = [
-    "ring",
+    "aws-lc-rs",
+    "prefer-post-quantum",
     "std",
     "tls12",
     "logging",
@@ -165,8 +173,8 @@ rustls = { version = "0.23", default-features = false, features = [
 # for a security boundary is worse than a dependency.
 serde_json = "1"
 # The registration's key and word (bl-bc2c): a P-256 pair as PKCS#8, and
-# SHA-256 — the provider rustls already selects, named so `register` can call
-# it.
+# SHA-256. No longer the provider rustls selects (bl-9e29) — see the approved
+# set above.
 ring = "0.17"
 # The public web's roots, for the registration door's certificate and nothing
 # else (bl-bc2c) — see the approved set above.
