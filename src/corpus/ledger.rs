@@ -13,10 +13,11 @@
 //! every server speaking this major, so a reader may require it — which is what
 //! every reader here does. Every path stamped ABOVE it is optional to read,
 //! because a server of an older edition does not write it — and optional to
-//! WRITE only once the server has stated an edition that reads it. That class
-//! has one member: `partial`, at 28, on the post and on its receipt (REMOTE
-//! §5.7). The replay in [`replay`](super::replay) holds the reading half, and
-//! `channel::hello::STREAMS` gates the writing half.
+//! WRITE only once the server has stated an edition that reads it. **At major
+//! 20 that class is empty for a foot**: the floor is 33 and the newest stamp on
+//! a shape it speaks is 32, so every path in [`shapes`] is one every server of
+//! this major writes and reads. The replay in [`replay`](super::replay) holds
+//! the reading half for the day the class has a member again.
 //!
 //! **It is `.rs` rather than yog's `.json`, for [`corpus`](super)'s reason**: a
 //! vendored JSON file would have to be ruled into `Cargo.toml`'s `include`
@@ -33,7 +34,7 @@ pub(crate) use shapes::SHAPES;
 ///
 /// A path stamped at or below it is required; above it, optional to read. It
 /// moves in the one regeneration that raises `PROTOCOL`, and never after.
-pub(crate) const FLOOR: u32 = 18;
+pub(crate) const FLOOR: u32 = 33;
 
 /// **What yog has listed for removal** (`shapes.json`'s `deprecated`), which is
 /// nothing. §3.2's window rule: a path is removed only at a major, only after
@@ -56,8 +57,11 @@ pub(crate) struct Shape {
     pub(crate) signature: &'static [(&'static str, u32)],
 }
 
-/// **This vendored corpus's edition: its newest stamp**, computed and never
-/// stored (§3.2). It is what [`hello::EDITION`](crate::channel::hello::EDITION)
+/// **This vendored corpus's edition: its newest stamp, and never less than
+/// the [`FLOOR`]**, computed and never stored (§3.2). The floor is in it
+/// because a major is cut at an edition and no end speaking the major is below
+/// it — which is the case today, the newest stamp on a foot's shapes being 32
+/// under a floor of 33. It is what [`hello::EDITION`](crate::channel::hello::EDITION)
 /// states on the wire, and the two agreeing is a test rather than a tautology —
 /// the same discipline the protocol pin keeps (`corpus::tests`).
 ///
@@ -69,8 +73,7 @@ pub(crate) fn edition() -> u32 {
     SHAPES
         .iter()
         .flat_map(|shape| shape.signature.iter().map(|&(_, since)| since))
-        .max()
-        .unwrap_or(FLOOR)
+        .fold(FLOOR, u32::max)
 }
 
 /// One shape's signature, by name. `None` is a shape this foot does not speak.

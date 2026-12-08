@@ -498,8 +498,10 @@ changed is what a disagreement *is*.
 **`PROTOCOL` is a major-compatibility number** (yog `docs/REMOTE.md` §3.2, the
 authority — this section states only the foot's half). It moves on a break: a
 field removed or re-typed, a meaning changed under a spelling still in use, a
-field the server newly requires on a request. **The pin is 19**, the last bump
-of the old kind and the first of the new. Every *addition* — a field, a word, an
+field the server newly requires on a request. **The pin is 20**: 19 was the last bump
+of the old kind, and 20 (yog bl-42c7) the first break taken under the new — four
+`held` keys removed from replies a seat reads, none on a shape a foot speaks, so
+this crate moved the number and the floor and no frame. Every *addition* — a field, a word, an
 op, a reply kind — ships unbumped and is stamped an **edition** in the server's
 shape ledger, which this crate vendors (`src/corpus/ledger/shapes.rs`) as it
 vendors the frames.
@@ -517,18 +519,22 @@ the four moves the number, so none of them takes a foot off the wire.
 
 **The stamps, the floor, and what this foot states.** `shapes.json` stamps every
 field PATH with the edition it appeared at and records a **floor** — the edition
-the major was cut at, 18. A path at or below the floor is present on every
-server of this major and a reader may require it; a path above it is optional to
-read, and its reader owes it a default that is *the fact before the field
-existed*. **One addition past the floor sits on a foot's shapes: `partial`, at
-28, on `request/complete` and on its receipt `reply/routed`** (§3.12; REMOTE
-§5.7). Every other path a foot decodes is at or under the floor, and
-`corpus::ledger::tests` pins the post-floor list rather than leaving it a
-coincidence. The preface carries `edition` beside `protocol`: this build
-states **28**, the newest stamp on a shape it speaks rather than when it was
-built, and a peer that states none is read as the floor. The server's edition
-is kept by the channel at every dial, and one thing reads it: a foot writes
-`partial` only to a server that states 28 or more (`hello::STREAMS`). The
+the major was cut at, **33** for major 20. A path at or below the floor is
+present on every server of this major and a reader may require it; a path above
+it is optional to read, and its reader owes it a default that is *the fact
+before the field existed*. **No path on a foot's shapes is above the floor
+today**: the newest are `partial` at 28 (§3.12; REMOTE §5.7), `superseded` at 29
+and `holding` at 32 (REMOTE §5.1, §5.8), all of which the floor passed, and
+`corpus::ledger::tests` pins both facts rather than leaving them a coincidence.
+The preface carries `edition` beside `protocol`: this build states **33** — the
+newest stamp on a shape it speaks, and never less than the floor — and a peer
+that states none is read as the floor. The server's edition is kept by the
+channel at every dial, and two gates read it: a foot writes `partial` only to a
+server that states 28 or more (`hello::STREAMS`) and `holding` only to one that
+states 32 or more (`hello::PUSHES`). **Both are under the floor, so every
+server of major 20 passes both**, and the one-post completion and the serial
+read this document still describes for *an older server* are paths no
+conforming server reaches; deleting them and the two gates is bl-25a0. The
 receipt's `partial` is ignored, not decoded — a foot has no use for being told
 it posted.
 

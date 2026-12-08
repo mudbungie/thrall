@@ -51,7 +51,15 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Value, json};
 
 use crate::channel::{frame, material, tls};
-use crate::corpus::ledger::FLOOR;
+
+/// **The edition of a server that neither streams nor pushes** — one under
+/// `partial`'s stamp, which is what the suite's ordinary stand-in states.
+///
+/// No server of major 20 is this old: the major was cut at 33, past both
+/// stamps. It is stated here, explicitly and under the floor, only because the
+/// one-post completion and the serial read are still in the crate and this is
+/// what keeps them judged until bl-25a0 deletes them and this constant.
+const BELOW: u32 = crate::channel::hello::STREAMS - 1;
 
 /// **What the server does with one connection.**
 #[derive(Clone)]
@@ -102,7 +110,7 @@ impl Server {
     /// the two ends disagree without a second code path.
     pub(crate) fn start(dir: &Path, protocol: u32, script: Vec<Vec<Value>>) -> Self {
         let script = script.into_iter().map(|frames| Dial::Answers(vec![frames]));
-        Self::scripted(dir, protocol, FLOOR, script.collect())
+        Self::scripted(dir, protocol, BELOW, script.collect())
     }
 
     /// **A server under a `provider` the test chose**, answering one dial —
@@ -110,14 +118,14 @@ impl Server {
     /// no other.
     pub(crate) fn offering(dir: &Path, provider: Arc<CryptoProvider>) -> Self {
         let script = vec![Dial::Answers(Vec::new())];
-        Self::served(dir, crate::corpus::PROTOCOL, FLOOR, script, provider)
+        Self::served(dir, crate::corpus::PROTOCOL, BELOW, script, provider)
     }
 
     /// A server that states its version, takes what the foot says — and then
     /// **goes away mid-conversation**. One connection, and then the port is
     /// gone too.
     pub(crate) fn vanishes(dir: &Path) -> Self {
-        Self::scripted(dir, crate::corpus::PROTOCOL, FLOOR, vec![Dial::Vanishes])
+        Self::scripted(dir, crate::corpus::PROTOCOL, BELOW, vec![Dial::Vanishes])
     }
 
     /// **A server that drops some dials and answers others**: `None` is the
@@ -128,7 +136,7 @@ impl Server {
         let dial =
             |answer: Option<Vec<Value>>| answer.map_or(Dial::Vanishes, |f| Dial::Answers(vec![f]));
         let script = script.into_iter().map(dial).collect();
-        Self::scripted(dir, crate::corpus::PROTOCOL, FLOOR, script)
+        Self::scripted(dir, crate::corpus::PROTOCOL, BELOW, script)
     }
 
     /// **A server that reads a capture posted in pieces** (REMOTE §5.7) and

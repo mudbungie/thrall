@@ -45,7 +45,7 @@ fn every_reply_shape_decodes_at_every_edition_an_server_can_be_at() {
 fn the_replay_always_has_at_least_the_floor_to_replay_at() {
     let editions = editions();
     assert_eq!(editions.first(), Some(&FLOOR));
-    assert_eq!(editions.last(), Some(&FLOOR.max(ledger::edition())));
+    assert_eq!(editions.last(), Some(&ledger::edition()));
 }
 
 /// **The projector bites, and here is the red it will give.** No path this foot
@@ -64,7 +64,7 @@ fn a_key_stamped_above_the_floor_is_deleted_and_the_strict_reader_says_so() {
     const AFTER_THE_FLOOR: [(&str, u32); 4] = [
         ("/kind:string", 8),
         ("/ok:bool", 8),
-        ("/wrote:bool", 19),
+        ("/wrote:bool", FLOOR + 1),
         (":object", 8),
     ];
     let projected = project(&frame(ADVERTISED[1]), &AFTER_THE_FLOOR, FLOOR);
@@ -139,7 +139,7 @@ fn a_post_floor_key_on_a_row_is_deleted_and_a_defaulting_reader_goes_on() {
     const AFTER_THE_FLOOR: [(&str, u32); 4] = [
         ("/kind:string", 2),
         ("/ok:bool", 2),
-        ("/rows/[]/cwd:string", 19),
+        ("/rows/[]/cwd:string", FLOOR + 1),
         ("/rows/[]/tool:string", 2),
     ];
     let projected = project(&frame(QUEUED[2]), &AFTER_THE_FLOOR, FLOOR);
@@ -167,7 +167,8 @@ fn a_path_the_frames_shape_does_not_admit_changes_nothing() {
 /// fixture here because no path the ledger really stamps has either shape.
 #[test]
 fn a_stamp_the_frames_shape_does_not_admit_deletes_nothing() {
-    const AFTER_THE_FLOOR: [(&str, u32); 2] = [(":object", 19), ("/kind/deeper:string", 19)];
+    const AFTER_THE_FLOOR: [(&str, u32); 2] =
+        [(":object", FLOOR + 1), ("/kind/deeper:string", FLOOR + 1)];
     let original = frame(QUEUED[1]);
     assert_eq!(project(&original, &AFTER_THE_FLOOR, FLOOR), original);
 }

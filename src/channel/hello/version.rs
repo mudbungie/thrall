@@ -18,7 +18,9 @@
 /// **The equality is unchanged**: strict, fail-closed, both numbers named, no
 /// negotiation. What changed is how rarely it can be reached, and therefore how
 /// much a mismatch means when it is. 18 → 19 was the last bump of the old kind
-/// and the first of the new.
+/// and the first of the new; 19 → 20 (yog bl-42c7) is the first break taken
+/// under it — four `held` keys removed from replies a seat reads, none of them
+/// on a shape a foot speaks.
 ///
 /// **The number is the server's and there is nothing here to version.** It must
 /// read whatever yog's own repo-root `PROTOCOL` file reads, so it is stated a
@@ -46,32 +48,37 @@
 pub use protocol::PROTOCOL;
 
 /// **The edition this build vendored** (REMOTE §3.2): the newest stamp in its
-/// copy of the server's shape ledger, written beside [`PROTOCOL`] in the
-/// preface so the peer can tell what this end can spell without a bump.
+/// copy of the server's shape ledger and never less than the [`FLOOR`], written
+/// beside [`PROTOCOL`] in the preface so the peer can tell what this end can
+/// spell without a bump.
 ///
-/// **It is 32: the stamp of `holding` on `request/invocations`** (REMOTE
-/// §5.8), the key that makes a read a pushing one. Before it came 29,
-/// `superseded` on `reply/invocations` (REMOTE §5.1), and 28, `partial` on
-/// `request/complete` and `reply/routed` (REMOTE §5.7), the first addition past
-/// the [`FLOOR`] on a shape a foot speaks. Its one home is the vendored ledger
+/// **It is 33, the floor major 20 was cut at.** The newest stamp on a shape a
+/// foot speaks is 32 — `holding` on `request/invocations` (REMOTE §5.8) —
+/// which is under that floor, and no end speaking a major is below the edition
+/// it was cut at. Its one home is the vendored ledger
 /// (`corpus::ledger::edition`); this constant is the second statement of it,
 /// held equal there by a test for the reason [`PROTOCOL`] is. It is a plain
 /// declaration rather than a second `PROTOCOL`-shaped file because no gate
 /// fetches it: an edition holds no release (§3.2 — the holds fire only on a
 /// major).
-pub const EDITION: u32 = 32;
+pub const EDITION: u32 = 33;
 
 /// **The edition a server must state before this foot streams to it** (REMOTE
 /// §5.7): the stamp of `request/complete`'s `partial`. A server below it would
 /// refuse a post carrying no `capture`, so to one this foot posts once, as it
 /// always did. Held equal to the ledger's stamp by a test (`corpus::ledger`).
+///
+/// **It is under the [`FLOOR`] of major 20**, so every server this foot can
+/// dial passes it; the gate and the one-post path behind it are bl-25a0's to
+/// delete.
 pub const STREAMS: u32 = 28;
 
 /// **The edition a server must state before this foot pushes** (REMOTE §5.8):
 /// the stamp of `request/invocations`' `holding`. Below it the server would
 /// read the key as unknown and the read as serial, so to one this foot keeps
 /// the serial loop. Held equal to the ledger's stamp by a test
-/// (`corpus::ledger`).
+/// (`corpus::ledger`). Under the [`FLOOR`] of major 20 as [`STREAMS`] is, and
+/// bl-25a0's to delete with it.
 pub const PUSHES: u32 = 32;
 
 /// **The edition the current major was cut at** (REMOTE §3.2), and what a peer
@@ -81,7 +88,7 @@ pub const PUSHES: u32 = 32;
 /// the floor by definition — the floor is where the major was cut. It is the
 /// conservative reading in the only direction that matters: it credits a peer
 /// with the least it can be spelling.
-pub const FLOOR: u32 = 18;
+pub const FLOOR: u32 = 33;
 
 /// The generated constant, and nothing else: `build.rs` writes it from the
 /// repo-root `PROTOCOL` file on every build the file has moved.

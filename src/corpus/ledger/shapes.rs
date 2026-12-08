@@ -10,7 +10,7 @@ use super::Shape;
 /// **The seven shapes a foot speaks**, which is the whole of its surface: the
 /// three gestures it may send and the four answers they can earn.
 ///
-/// yog's ledger stamps 124 shapes; REMOTE §3's concession is that *"the foot's
+/// yog's ledger stamps 136 shapes; REMOTE §3's concession is that *"the foot's
 /// surface is small enough that it may consume only the subset of shapes it
 /// speaks"*, and this is that subset. A shape absent here is a parity fact —
 /// a frame this foot never asks for — never a frame it cannot read (§3.2: *"the

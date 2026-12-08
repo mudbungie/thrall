@@ -39,7 +39,7 @@ pub(crate) mod ledger;
 mod replay;
 
 /// **The protocol number, got from the server, and it is a MAJOR** (REMOTE
-/// §3.2). yog's repo-root `PROTOCOL` file reads `19`, and this is that number
+/// §3.2). yog's repo-root `PROTOCOL` file reads `20`, and this is that number
 /// copied.
 ///
 /// It is what the suite's stand-in server states, so every channel test dials
@@ -57,6 +57,12 @@ mod replay;
 /// them for a field on a shape a foot never decodes, are the class §3.2 closed:
 /// none of the four would move this number today.
 ///
+/// **19 → 20 is the first bump of the new kind** (yog bl-42c7): four `held`
+/// keys left replies a seat still asks for, which is a removal and therefore a
+/// break. None of them is on a shape a foot speaks, so the frames below did
+/// not move — what moved is this number and [`ledger::FLOOR`], which the major
+/// was cut at.
+///
 /// **What it still cannot catch, and what now stands beside it.** Both
 /// constants live in this tree, so what this pin defends is a re-vendor that
 /// moved the frames and forgot the number; a server that moved while this
@@ -65,7 +71,7 @@ mod replay;
 /// on is a server this foot still speaks to, because the equality is on the
 /// major and the additions are what the replay already proved this crate reads
 /// through.
-pub(crate) const PROTOCOL: u32 = 19;
+pub(crate) const PROTOCOL: u32 = 20;
 
 /// `corpus/request/advertise.json`, edition 2 in [`ledger`] — the empty set, one
 /// ordinary element, and the element carrying §5.1's optional fourth fact.
@@ -78,7 +84,8 @@ pub(crate) const ADVERTISE: [&str; 3] = [
 /// `corpus/request/invocations.json` — the serial read, edition 1, which
 /// carries no field at all (a connection drains its own queue); and the
 /// pushing read, **edition 32** (REMOTE §5.8), which states what this host
-/// holds. The second is written only to a server at or past 32.
+/// holds. The second is written only to a server at or past 32, which at this
+/// major is every server.
 pub(crate) const INVOCATIONS: [&str; 2] = [
     r#"{"op":"invocations"}"#,
     r#"{"holding":["inv-7"],"op":"invocations"}"#,
@@ -86,7 +93,8 @@ pub(crate) const INVOCATIONS: [&str; 2] = [
 
 /// `corpus/request/complete.json` — the post that says the run is not over
 /// (`partial`, **edition 28**, REMOTE §5.7), and the one that ends it
-/// (edition 1). The first is written only to a server at or past 28.
+/// (edition 1). The first is written only to a server at or past 28, which at
+/// this major is every server.
 pub(crate) const COMPLETE: [&str; 2] = [
     r#"{"invocation":"inv-1","op":"complete","partial":{"stderr":"","stdout":"hel"}}"#,
     r#"{"capture":{"exit_code":3,"stderr":"warned\n","stdout":"hello\n"},"invocation":"inv-1","op":"complete"}"#,

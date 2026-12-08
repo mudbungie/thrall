@@ -28,32 +28,33 @@ fn the_floor_this_build_defaults_to_is_the_floor_it_vendored() {
     assert_eq!(hello::FLOOR, FLOOR);
 }
 
-/// **The first addition past the floor on a foot's shapes is the streamed
-/// form** (REMOTE §5.7): `partial`, on the post and on its receipt, and the
-/// edition this foot waits for before it writes one is that stamp.
+/// **Nothing a foot speaks is stamped above the floor of major 20**, and the
+/// newest additions are the three the floor passed: the streamed form
+/// (`partial`, REMOTE §5.7, on the post and on its receipt), `superseded` on
+/// the read's answer (REMOTE §5.1, edition 29) and `holding` on the read itself
+/// (REMOTE §5.8).
 ///
-/// It is pinned as a list rather than as *"some paths"* because each new
+/// Both are pinned as lists rather than as *"some paths"* because each new
 /// member is a decision: a post-floor key on a reply must be defaulted by its
 /// reader, and one on a request must be gated on the server's edition. A
-/// re-vendor that adds an eighth fails here and names it.
-///
-/// **The seventh is `superseded`, on the read's answer** (REMOTE §5.1, edition
-/// 29) — a reply key, so its reader defaults it: absent is an ordinary hold
-/// (`gestures::decode`). **The eighth and ninth are `holding`, on the read
-/// itself** (REMOTE §5.8, edition 32) — a request key, so it is gated on the
-/// server's edition ([`hello::PUSHES`]).
+/// re-vendor that stamps one above the floor fails here and names it — and the
+/// second list is what holds [`hello::STREAMS`] and [`hello::PUSHES`] equal to
+/// the stamps they are copies of.
 #[test]
-fn the_only_paths_stamped_above_the_floor_are_streaming_superseded_and_holding() {
-    let above: Vec<(&str, &str, u32)> = SHAPES
-        .iter()
-        .flat_map(|shape| {
-            shape
-                .signature
-                .iter()
-                .map(|&(entry, since)| (shape.name, entry, since))
-        })
-        .filter(|&(_, _, since)| since > FLOOR)
-        .collect();
+fn nothing_is_stamped_above_the_floor_and_the_newest_are_the_three_it_passed() {
+    let newer = |than: u32| -> Vec<(&str, &str, u32)> {
+        SHAPES
+            .iter()
+            .flat_map(|shape| {
+                shape
+                    .signature
+                    .iter()
+                    .map(|&(entry, since)| (shape.name, entry, since))
+            })
+            .filter(|&(_, _, since)| since > than)
+            .collect()
+    };
+    assert_eq!(newer(FLOOR), []);
     let streamed = |shape| {
         [
             (shape, "/partial/stderr:string", hello::STREAMS),
@@ -67,7 +68,7 @@ fn the_only_paths_stamped_above_the_floor_are_streaming_superseded_and_holding()
         ("request/invocations", "/holding:array", hello::PUSHES),
     ];
     assert_eq!(
-        above,
+        newer(hello::STREAMS - 1),
         [
             streamed("request/complete").as_slice(),
             &holding,

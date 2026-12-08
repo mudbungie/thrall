@@ -18,11 +18,10 @@
 //!   which is exactly the frame a server that coined a word would send. Free
 //!   text passes trivially; a vocabulary passes only through its catch-all.
 //!
-//! **What the replay proves.** One post-floor path sits on a reply a foot
-//! reads — `partial` on `reply/routed`, edition 28 — so below 28 the
-//! projection deletes it and the decoder must read on, which it does because
-//! it never asked for the key. The other direction is the one that bites:
-//! [`tests`] projects a FIXTURE signature in which `wrote` arrived after the
+//! **What the replay proves.** At major 20 no path a foot reads is stamped
+//! above the floor (33), so the range is the floor alone and the projection
+//! over the real ledger deletes nothing. The direction that bites is therefore
+//! the other one: [`tests`] projects a FIXTURE signature in which `wrote` arrived after the
 //! floor, and asserts the key is gone and the decoder refuses it — the red the
 //! day yog adds a post-floor field a reader here REQUIRES, and the reason this
 //! is a replay rather than a re-read.
@@ -46,12 +45,13 @@ pub(crate) const REPLIES: [(&str, &[&str]); 4] = [
 /// **The editions a server of this major can be at**: the floor, up to the
 /// newest this build has vendored. Never empty — the floor is always in it,
 /// because §3.2 defines the floor as the edition the major was cut at and no
-/// server speaking this major is below it.
+/// server speaking this major is below it, which [`ledger::edition`] already
+/// holds.
 ///
 /// Below the floor is not an older server, it is another major, and the preface
 /// refuses that by equality before a frame is decoded.
 pub(crate) fn editions() -> Vec<u32> {
-    (FLOOR..=FLOOR.max(ledger::edition())).collect()
+    (FLOOR..=ledger::edition()).collect()
 }
 
 /// **One frame as a server of `edition` would have written it**: every key
