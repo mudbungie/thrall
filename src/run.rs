@@ -4,13 +4,12 @@
 //! It is three questions, kept apart because a channel that is dialled again
 //! has a lifetime that is not its conversation:
 //!
-//! - [`hold`] — **one channel's conversation**: present, wait, hand off,
-//!   answer, present again, and the [`Ending`](hold::Ending) that stopped it —
-//!   or, to a server that pushes (REMOTE §5.8), present once and hold one read
-//!   open, starting every job it is handed on a thread of its own ([`pushed`]).
-//!   Beside it, [`held`] is the capture going back — posted as it is computed,
-//!   in pieces to a server that reads them (REMOTE §5.7), or carried to the
-//!   next dial when the wire swallowed it (REMOTE §5.6).
+//! - [`hold`] — **one channel's conversation**: present once and hold one read
+//!   open (REMOTE §5.8), starting every job it is handed on a thread of its
+//!   own ([`pushed`]), and the [`Ending`](hold::Ending) that stopped it.
+//!   Beside it, [`held`] is the capture going back — posted in pieces as it is
+//!   computed (REMOTE §5.7), and posted again when the wire swallowed its last
+//!   piece (REMOTE §5.6).
 //! - [`redial`] — **one channel's lifetime**: an ending that is worth another
 //!   dial, the wait before it, and the sentence said in the meantime.
 //! - this file — **every channel this box holds**, one thread each, and the
@@ -32,7 +31,7 @@ use crate::channel::entries::Entry;
 use crate::config::Local;
 use crate::invocation::{Capture, Invocation, Piece};
 
-/// The capture going back: posted as it is computed, or held to the next dial.
+/// The capture going back: posted as it is computed, and again if swallowed.
 pub(crate) mod held;
 /// One channel's conversation, and how it ended.
 pub(crate) mod hold;
@@ -50,21 +49,22 @@ pub(crate) mod redial;
 /// executor to every channel without a lock or a clone.
 ///
 /// **The third argument is where the run is posted while it is produced**
-/// (REMOTE §5.7), present when the server reads a capture in pieces. The
-/// capture that comes back is then only what was not yet posted — and when a
-/// post was answered `false`, a capture nobody is left to read.
+/// (REMOTE §5.7), and this loop always hands one down. The capture that comes
+/// back is then only what was not yet posted — and when a post was answered
+/// `false`, a capture nobody is left to read.
 pub type Handoff = fn(&[Local], &Invocation, Option<&mut dyn FnMut(Piece) -> bool>) -> Capture;
 
 /// **Where a foot says something while it is still serving.**
 ///
 /// Three things reach an operator here, and none of them can wait for this
-/// process to end: a disarming this foot has already healed (DESIGN §3.7), a
-/// channel that dropped and is about to be dialled again (DESIGN §3.8), and —
-/// since bl-e834 — the **terminal** sentence that stopped a channel for good.
-/// The first two end nothing; the third ends one channel and not the box, which
-/// on a multi-entry box is the same thing as far as this process's lifetime is
-/// concerned. All three are facts an operator acts on the moment they are true,
-/// so they need somewhere to go that is not a return value.
+/// process to end: a job whose run was stopped or whose capture is being
+/// posted again (`pushed`), a channel that dropped and is about to be dialled
+/// again (DESIGN §3.8), and — since bl-e834 — the **terminal** sentence that
+/// stopped a channel for good. The first two end nothing; the third ends one
+/// channel and not the box, which on a multi-entry box is the same thing as
+/// far as this process's lifetime is concerned. All three are facts an
+/// operator acts on the moment they are true, so they need somewhere to go
+/// that is not a return value.
 ///
 /// It is `Arc<dyn Fn>` rather than a bare `fn` because a recording sink has to
 /// capture where it records, and shared across [`fan`]'s threads because a box
@@ -85,10 +85,10 @@ pub type Pause = Arc<dyn Fn(Duration) + Send + Sync>;
 ///
 /// Channels never wait on each other: two servers are two conversations, and a
 /// foot that queued one behind the other would be absent from one of them for
-/// reasons the other's operator cannot see. Within one channel, jobs run one at
-/// a time to an older server and all at once to one that pushes (REMOTE §5.8). Channels share nothing here — not a
-/// connection, not an identity, not a lock — exactly as their material shares
-/// nothing (`channel::entries`).
+/// reasons the other's operator cannot see. Within one channel, every job runs
+/// at once (REMOTE §5.8). Channels share nothing here — not a connection, not
+/// an identity, not a lock — exactly as their material shares nothing
+/// (`channel::entries`).
 ///
 /// **Each channel is now dialled again for as long as this process lives**, so
 /// what a thread here answers is the *terminal* sentence: the one ending that
@@ -170,8 +170,8 @@ fn served(
 
 /// One channel's notices, under the name that channel was filed as — the same
 /// prefix its ending sentence carries. A box holding two servers that was told
-/// it had been disarmed, or that a channel is being dialled again, and not by
-/// which one, has been told nothing it can act on.
+/// a channel is being dialled again, and not which one, has been told nothing
+/// it can act on.
 fn named(notice: &Notice, leaf: &str) -> Notice {
     let notice = Arc::clone(notice);
     let leaf = leaf.to_owned();

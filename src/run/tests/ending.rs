@@ -8,7 +8,8 @@
 //! the server declining this box's READ is REMOTE §5.1's one-reader guard,
 //! which after a drop names this very machine's dying predecessor; the server
 //! declining what this box OFFERS is another connection serving under its name
-//! (bl-2d78), and that ends the channel.
+//! (bl-2d78), and that ends the channel. A declined POST is neither: it is a
+//! job's, and ends no channel (`jobs`, `stream`).
 //!
 //! The classification is structural — who failed, at which leg — and never
 //! textual. A foot that decided its own lifetime by reading the server's prose
@@ -16,10 +17,9 @@
 
 use super::super::hold::ending::SUPERSEDED;
 use super::super::hold::{Ending, hold};
-use super::{advertised, aside, echo, idle, ops, refusal, row, set, wired, work};
+use super::{advertised, echo, idle, ops, refusal, set, wired, work};
 use crate::channel::Channel;
 use crate::channel::material::read_dir;
-use crate::invocation::Invocation;
 use crate::test_support::server::Server;
 use crate::test_support::{Scratch, mint};
 use serde_json::json;
@@ -35,12 +35,11 @@ fn a_refused_read_is_this_box_s_own_predecessor_and_is_dialled_again() {
     let refused = "client \"foot-1\" already holds a read on this server";
     let (_scratch, server, mut channel) = wired(vec![advertised(), refusal(refused)]);
     assert_eq!(
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle()),
+        hold(&mut channel, &set(), echo, &mut idle()),
         Ending::Again {
             said: refused.to_owned(),
             predecessor: true,
             served: false,
-            held: None,
         }
     );
     assert_eq!(ops(&server), ["advertise", "invocations"]);
@@ -56,23 +55,7 @@ fn a_refused_advertisement_is_over_and_not_a_predecessor() {
     let refused = "this box's set is held by a serving connection";
     let (_scratch, _server, mut channel) = wired(vec![refusal(refused)]);
     assert_eq!(
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle()),
-        Ending::Over(refused.to_owned())
-    );
-}
-
-/// **A refused completion is over too.** The two ends disagree about what is in
-/// flight, and asking again asks the same question.
-#[test]
-fn a_refused_completion_is_over() {
-    let refused = "no invocation \"i-1\" is in flight";
-    let (_scratch, _server, mut channel) = wired(vec![
-        advertised(),
-        work(vec![row("i-1", "Bash")]),
-        refusal(refused),
-    ]);
-    assert_eq!(
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle()),
+        hold(&mut channel, &set(), echo, &mut idle()),
         Ending::Over(refused.to_owned())
     );
 }
@@ -82,7 +65,7 @@ fn a_refused_completion_is_over() {
 #[test]
 fn an_unusable_answer_is_over() {
     let (_scratch, _server, mut channel) = wired(vec![advertised(), advertised()]);
-    let Ending::Over(said) = hold(&mut channel, &set(), echo, &aside(), None, &mut idle()) else {
+    let Ending::Over(said) = hold(&mut channel, &set(), echo, &mut idle()) else {
         panic!("an unusable answer must end the channel");
     };
     assert!(said.contains("not this machine's work"), "{said}");
@@ -106,7 +89,7 @@ fn a_wire_that_goes_away_is_dialled_again() {
         predecessor,
         served,
         ..
-    } = hold(&mut channel, &set(), echo, &aside(), None, &mut idle())
+    } = hold(&mut channel, &set(), echo, &mut idle())
     else {
         panic!("a dropped wire must be worth another dial");
     };
@@ -130,9 +113,7 @@ fn an_answered_read_marks_the_channel_as_having_served() {
         .expect("readable")
         .expect("provisioned");
     let mut channel = Channel::open(&held).expect("opened");
-    let Ending::Again { served, .. } =
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle())
-    else {
+    let Ending::Again { served, .. } = hold(&mut channel, &set(), echo, &mut idle()) else {
         panic!("a dropped wire must be worth another dial");
     };
     assert!(served, "the server answered a read before the wire dropped");
@@ -151,77 +132,8 @@ fn a_stream_that_answered_nothing_is_over() {
         .expect("provisioned");
     let mut channel = Channel::open(&held).expect("opened");
     assert_eq!(
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle()),
+        hold(&mut channel, &set(), echo, &mut idle()),
         Ending::Over("the server ended the stream without answering".to_owned())
-    );
-}
-
-/// A completion the WIRE swallowed is a dropped wire like any other — and the
-/// capture leaves WITH the ending (REMOTE §5.6 ruling 1). It is not a memory:
-/// the next dial posts it as its first act and is done with it, which is what
-/// keeps the server's lease from re-running a tool this box already ran.
-#[test]
-fn a_completion_the_wire_swallowed_is_dialled_again() {
-    let scratch = Scratch::new();
-    mint::material(scratch.path());
-    let _server = Server::flapping(
-        scratch.path(),
-        vec![
-            Some(vec![advertised()]),
-            Some(vec![work(vec![row("i-1", "Bash")])]),
-            None,
-        ],
-    );
-    let held = read_dir(scratch.path())
-        .expect("readable")
-        .expect("provisioned");
-    let mut channel = Channel::open(&held).expect("opened");
-    let Ending::Again {
-        predecessor, held, ..
-    } = hold(&mut channel, &set(), echo, &aside(), None, &mut idle())
-    else {
-        panic!("a dropped completion must be worth another dial");
-    };
-    assert!(!predecessor, "the wire is nobody's refusal");
-    let held = held.expect("the capture the wire swallowed");
-    assert_eq!(held.id, "i-1");
-    assert_eq!(
-        held.capture,
-        echo(
-            &set(),
-            &Invocation {
-                id: "i-1".to_owned(),
-                tool: "Bash".to_owned(),
-                input: json!({"command": "echo hi"}),
-                cwd: None,
-            },
-            None
-        ),
-        "it is the capture this box computed, verbatim"
-    );
-}
-
-/// **A completion the SERVER refused carries nothing**, and no later dial ever
-/// posts it. The refusal says the two ends disagree about what is in flight —
-/// the slot is swept, or was never this box's — so re-posting would ask the
-/// same question. `Ending::Over` has nowhere to put a capture, which is that
-/// ruling being structural rather than a branch (REMOTE §5.6 ruling 1).
-#[test]
-fn a_completion_the_server_refused_carries_nothing() {
-    let refused = "no invocation \"i-1\" is in flight";
-    let (_scratch, server, mut channel) = wired(vec![
-        advertised(),
-        work(vec![row("i-1", "Bash")]),
-        refusal(refused),
-    ]);
-    assert_eq!(
-        hold(&mut channel, &set(), echo, &aside(), None, &mut idle()),
-        Ending::Over(refused.to_owned())
-    );
-    assert_eq!(
-        ops(&server),
-        ["advertise", "invocations", "complete"],
-        "the capture was posted once and then dropped"
     );
 }
 
@@ -240,8 +152,7 @@ fn a_superseded_read_is_over_and_names_the_newer_activation() {
     ] {
         let asked = script.len();
         let (_scratch, server, mut channel) = wired(script);
-        let Ending::Over(said) = hold(&mut channel, &set(), echo, &aside(), None, &mut idle())
-        else {
+        let Ending::Over(said) = hold(&mut channel, &set(), echo, &mut idle()) else {
             panic!("a superseded foot does not dial again");
         };
         assert_eq!(said, SUPERSEDED);

@@ -71,7 +71,7 @@ told apart and never collapsed: the server declining this box's *read* is its
 own predecessor's connection still dying, which frees within one hold's width
 and is waited past; the server declining what this box *offers* is another
 connection serving under its name, and that ends the channel. **A restart
-meets neither** on a server at edition 29 or later (yog `docs/REMOTE.md` §5.1):
+meets neither** (yog `docs/REMOTE.md` §5.1):
 this box's advertisement is a new activation, the server ends whatever read its
 certificate still holds, and the restarted foot — tool document edited or not —
 is serving at once. A foot that is *still running* when that happens is
@@ -87,16 +87,13 @@ process is still this machine's own supervision** — a foot that cannot be a
 foot at all exits and says why.
 
 **A capture is posted while the tool writes it** (bl-769b; yog REMOTE §5.7).
-To a server whose preface states edition 28 or more, every tool's output goes
-back as it is produced: a post whenever the child has written something, or
+Every tool's output goes back as it is produced: a post whenever the child has written something, or
 every ten seconds if it has written nothing, over one connection per run, and
 a last post carrying the exit code with whatever was not yet sent. **The
 server refusing a post is the stop**: nobody has asked about the run for
-thirty seconds, so thrall terminates the child's process group, drops the run
-and waits for its next work. A streamed run has no two-minute deadline — it
-lives while its asker listens — and the megabyte limit bounds one post rather
-than the whole run. To a server of an older edition nothing changes: one post,
-two minutes, one megabyte per stream.
+thirty seconds, so thrall terminates the child's process group and drops the
+run. A run has no deadline of this box's — it lives while its asker listens —
+and the megabyte limit bounds one post rather than the whole run.
 
 Two things under the data root: `<data root>/tools.json`, which the operator
 writes, and one directory per channel under `<data root>/wire/workspaces/`,
@@ -445,14 +442,10 @@ tool calls the server then routes to other machines. It also reports its own
 usage, so the spend figures for those turns are its word. Naming a machine in a
 role is trusting it with the conversation; editing the name out revokes it.
 
-**Every call at once, to a server that pushes.** Against a server at edition
-32 or later a foot runs every call it is handed at the same time, with no
-limit, so two conversations routed to this box do not queue (DESIGN §3.13).
-Against an older server it runs one invocation at a time per server, so a tool
-call for this box waits behind a model call on it; the remedy there is a
-second foot on the box under its own
-leaf — a second registration, under another client name — and that client
-named in the role.
+**Every call at once.** A foot holds one read open per server and runs every
+call it is handed at the same time, with no limit, so two conversations routed
+to this box do not queue and a tool call does not wait behind a model call
+(DESIGN §3.13).
 
 An **empty array is a legitimate document**: a foot that offers nothing, dials,
 presents the empty set and waits. An **absent file is not**, and thrall refuses
@@ -829,7 +822,7 @@ laptop is not, and it is the only box that can act on ITSELF. A deployment whose
 server ran there while its only foot certificate was issued for somebody's
 laptop could execute nothing most of the time and could never look at its own
 box — and **neither end could say so**, because a foot that is not running is
-indistinguishable from a foot that has not spoken lately (§3.7) and the server
+indistinguishable from a foot that has not spoken lately and the server
 may not probe (§3.1). The local form stays the door for the box running no sshd,
 which cannot ssh to itself.
 

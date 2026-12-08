@@ -5,8 +5,8 @@
 //! are deliberate:
 //!
 //! - **The notice sink** ([`Notices`]) and **the pause sink** ([`Waits`]). A
-//!   serving foot says things without ending anything — that it was disarmed
-//!   while a tool ran (DESIGN §3.7), that a channel dropped and is about to be
+//!   serving foot says things without ending anything — that a job's run was
+//!   stopped (DESIGN §3.13), that a channel dropped and is about to be
 //!   dialled again (DESIGN §3.8) — and it sleeps between those dials. Writing
 //!   to stderr and sleeping are both effects no test can read back, so both
 //!   live in `src/main.rs` and the suite hands channels recorders instead. The

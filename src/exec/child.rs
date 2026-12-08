@@ -5,7 +5,7 @@
 //! **The deadline bounds the capture, not the child's exit** (bl-6c14). Those
 //! are different things the moment a tool backgrounds anything: the helper
 //! holds the same pipe write ends, so a drain that waited for the pipe to end
-//! waited on a process this box never started, and the serial loop behind it
+//! waited on a process this box never started, and the loop behind it
 //! waited too — forever, on a tool that had already finished. The loop here
 //! reads what is there rather than waiting for the end (`exec::pipes`), so
 //! every path out of this file is inside the deadline plus the cascade's own

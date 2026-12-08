@@ -6,11 +6,9 @@
 //! wire** that really drops, with the waits read back out of a recording pause.
 
 use super::super::redial::{CAP, FIRST, PREDECESSOR, next, redial};
-use super::{
-    advertised, aside, echo, entry_at, flapping_at, receipt, refusal, restored, row, set, work,
-};
+use super::{advertised, aside, echo, entry_at, flapping_at, refusal, set, work};
 use crate::channel::entries::Entry;
-use crate::test_support::{Notices, Scratch, Waits, unwaited};
+use crate::test_support::{Notices, Scratch, Waits};
 use serde_json::json;
 use std::time::Duration;
 
@@ -226,45 +224,4 @@ fn waits_over(script: Vec<Option<serde_json::Value>>) -> Vec<Duration> {
         "stop"
     );
     waits.heard()
-}
-
-/// **Nothing crosses a redial, and the disarming is the case that proves it**
-/// (DESIGN §3.8). A redial makes a NEW channel, whose first presentation writes
-/// into whatever the server happens to hold and says nothing by design (REMOTE
-/// §5.1). A foot that remembered having been disarmed and read the next
-/// channel's first `wrote` as a rival would cry rival on the most ordinary
-/// redial there is — the server restarted, or this box's own dying predecessor
-/// wrote last — which is the noise that gets the real one ignored.
-#[test]
-fn a_disarming_is_not_remembered_across_a_redial() {
-    let scratch = Scratch::new();
-    let _server = flapping_at(
-        scratch.path(),
-        vec![
-            Some(restored()),
-            None,
-            Some(restored()),
-            Some(work(vec![row("i-1", "Bash")])),
-            Some(receipt("i-1")),
-            Some(refusal("stop")),
-        ],
-    );
-    let (notices, sink) = Notices::new();
-    assert_eq!(
-        redial(
-            entry_at(scratch.path()).open(),
-            &set(),
-            echo,
-            &sink,
-            &unwaited()
-        ),
-        "stop"
-    );
-    let said = notices.heard();
-    assert_eq!(said.len(), 1, "only the redial spoke: {said:?}");
-    assert!(said[0].contains("Dialling this server again"), "{said:?}");
-    assert!(
-        !said[0].contains("was not the set in force"),
-        "a fresh channel's first presentation says nothing: {said:?}"
-    );
 }

@@ -45,9 +45,8 @@ fn advertise_can_say_nothing_is_offered() {
     assert_eq!(advertise(&[]), json!({"op": "advertise", "tools": []}));
 }
 
-/// The serial read carries no field at all — a connection drains its own
-/// queue — and the pushing read carries only what this host holds, the empty
-/// list included (REMOTE §5.8).
+/// The bare read carries no field at all, and the held read carries only what
+/// this host holds, the empty list included (REMOTE §5.8).
 #[test]
 fn invocations_asks_for_this_machine_s_work_and_nothing_else() {
     assert_eq!(invocations(None), json!({"op": "invocations"}));

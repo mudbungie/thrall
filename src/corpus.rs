@@ -81,11 +81,10 @@ pub(crate) const ADVERTISE: [&str; 3] = [
     r#"{"op":"advertise","tools":[{"description":"run a command","input_schema":{"properties":{"command":{"minLength":1,"type":"string"}},"required":["command"],"type":"object"},"name":"Bash","subject_cwd":true}]}"#,
 ];
 
-/// `corpus/request/invocations.json` — the serial read, edition 1, which
-/// carries no field at all (a connection drains its own queue); and the
-/// pushing read, **edition 32** (REMOTE §5.8), which states what this host
-/// holds. The second is written only to a server at or past 32, which at this
-/// major is every server.
+/// `corpus/request/invocations.json` — the bare read, edition 1, which
+/// carries no field at all; and the pushing read, **edition 32** (REMOTE
+/// §5.8), which states what this host holds. Every server of this major reads
+/// the second, and it is the one a serving foot writes.
 pub(crate) const INVOCATIONS: [&str; 2] = [
     r#"{"op":"invocations"}"#,
     r#"{"holding":["inv-7"],"op":"invocations"}"#,
@@ -93,8 +92,7 @@ pub(crate) const INVOCATIONS: [&str; 2] = [
 
 /// `corpus/request/complete.json` — the post that says the run is not over
 /// (`partial`, **edition 28**, REMOTE §5.7), and the one that ends it
-/// (edition 1). The first is written only to a server at or past 28, which at
-/// this major is every server.
+/// (edition 1). Every server of this major reads both.
 pub(crate) const COMPLETE: [&str; 2] = [
     r#"{"invocation":"inv-1","op":"complete","partial":{"stderr":"","stdout":"hel"}}"#,
     r#"{"capture":{"exit_code":3,"stderr":"warned\n","stdout":"hello\n"},"invocation":"inv-1","op":"complete"}"#,

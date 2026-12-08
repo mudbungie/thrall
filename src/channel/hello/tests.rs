@@ -1,6 +1,6 @@
 //! The preface: what this end states, and every way a peer can fail to agree.
 
-use super::{EDITION, FLOOR, PROTOCOL, confirm, state};
+use super::{EDITION, PROTOCOL, confirm, state};
 use crate::channel::Failure;
 use crate::channel::frame;
 use serde_json::{Value, json};
@@ -35,27 +35,20 @@ fn this_end_states_the_major_and_its_edition_in_one_frame() {
 /// It states the number the way the far end states it — `corpus::PROTOCOL`, a
 /// literal copied from yog — rather than the pin this file is about, so the two
 /// have different sources here as they do on the wire.
+///
+/// **Whatever edition it states, or none** (REMOTE §3.2): the fail-closed
+/// equality is the MAJOR's and the edition is no part of it. Nothing this foot
+/// writes is stamped above the floor, so it reads no edition and a preface
+/// that garbles one is admitted like any other.
 #[test]
-fn a_server_of_this_version_is_confirmed_and_answers_its_edition() {
-    let wire = stated(&json!({ "protocol": crate::corpus::PROTOCOL, "edition": 21 }));
-    assert_eq!(confirm(&mut wire.as_slice()), Ok(21));
-}
-
-/// **A server that states no edition is read as the floor** (REMOTE §3.2),
-/// and so is one whose edition is not an edition: the fail-closed equality is
-/// the MAJOR's, and this key is no part of it. The floor credits the peer with
-/// the least it can be spelling, which is the direction that cannot invent a
-/// capability the far end does not have.
-#[test]
-fn a_server_that_states_no_readable_edition_is_read_as_the_floor() {
+fn a_server_of_this_version_is_confirmed_whatever_edition_it_states() {
     for preface in [
+        json!({ "protocol": crate::corpus::PROTOCOL, "edition": EDITION }),
         json!({ "protocol": crate::corpus::PROTOCOL }),
         json!({ "protocol": crate::corpus::PROTOCOL, "edition": "eight" }),
-        json!({ "protocol": crate::corpus::PROTOCOL, "edition": -1 }),
-        json!({ "protocol": crate::corpus::PROTOCOL, "edition": u64::from(u32::MAX) + 1 }),
     ] {
         let wire = stated(&preface);
-        assert_eq!(confirm(&mut wire.as_slice()), Ok(FLOOR), "{preface}");
+        assert_eq!(confirm(&mut wire.as_slice()), Ok(()), "{preface}");
     }
 }
 
@@ -65,9 +58,9 @@ fn a_server_that_states_no_readable_edition_is_read_as_the_floor() {
 #[test]
 fn a_key_this_end_has_not_heard_of_is_ignored() {
     let wire = stated(&json!({
-        "protocol": crate::corpus::PROTOCOL, "edition": 19, "fhtagn": ["deeper"]
+        "protocol": crate::corpus::PROTOCOL, "edition": EDITION, "fhtagn": ["deeper"]
     }));
-    assert_eq!(confirm(&mut wire.as_slice()), Ok(19));
+    assert_eq!(confirm(&mut wire.as_slice()), Ok(()));
 }
 
 /// A mismatch names BOTH versions and the remedy. That is the requirement, not

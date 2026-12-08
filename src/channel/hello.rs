@@ -2,8 +2,8 @@
 //! writes one frame ... before it reads the peer's."* Both write before either
 //! reads, so neither waits on the other and there is no ordering rule to
 //! remember. The frame carries two keys — `protocol`, the major, compared for
-//! equality; and `edition`, what the writer can spell within it, discovered
-//! and never compared.
+//! equality; and `edition`, what the writer can spell within it, never
+//! compared.
 //!
 //! **This is why thrall exists as a separate program and it is not decoration.**
 //! Until the four-component split one crate shipped both ends of every
@@ -47,16 +47,17 @@ use serde_json::{Value, json};
 
 use super::{Failure, frame};
 
-/// The server's three numbers, vendored.
+/// The server's two numbers, vendored.
 mod version;
 
-pub use version::{EDITION, FLOOR, PROTOCOL, PUSHES, STREAMS};
+pub use version::{EDITION, PROTOCOL};
 
 /// The preface's first key: the major, compared for equality.
 const KEY: &str = "protocol";
 
-/// Its second key (REMOTE §3.2): what the peer can spell within that major.
-/// Unlike [`KEY`] it is never compared — an edition is discovered, not agreed.
+/// Its second key (REMOTE §3.2): what the writer can spell within that major.
+/// Unlike [`KEY`] it is never compared — and this end, which gates nothing on
+/// the server's, writes it and does not read it back ([`EDITION`]).
 const EDITION_KEY: &str = "edition";
 
 /// What a peer that stated no version is called in the sentence. An unversioned
@@ -80,35 +81,19 @@ pub fn state(w: &mut dyn Write) -> io::Result<()> {
 /// every other thing that can go wrong with this transport already arrives as,
 /// so nothing above here carries a case for it.
 ///
-/// **What it answers is the server's EDITION** (REMOTE §3.2): the fact that
-/// says which post-floor fields that server can spell. The channel keeps it,
-/// and one thing gates on it: whether a capture may be posted in pieces
-/// ([`STREAMS`], REMOTE §5.7).
-pub fn confirm(r: &mut dyn Read) -> Result<u32, Failure> {
+/// **Only the major is read.** The server's `edition` is ignored like any key
+/// this end has no use for (REMOTE §3.2 rule 1): nothing a foot writes is
+/// stamped above the floor its major was cut at, so there is no server of this
+/// major it would speak differently to.
+pub fn confirm(r: &mut dyn Read) -> Result<(), Failure> {
     let Some(preface) = arrived(r) else {
         return Err(Failure::Wire(mismatch(None)));
     };
     let peer = preface.get(KEY).and_then(Value::as_u64);
     if peer == Some(u64::from(PROTOCOL)) {
-        return Ok(edition_of(&preface));
+        return Ok(());
     }
     Err(Failure::Skew(mismatch(peer)))
-}
-
-/// **The peer's edition, defaulted at the [`FLOOR`]** — for an absent key, and
-/// for a value that is not an edition.
-///
-/// The absent case is REMOTE §3.2's rule; the unreadable case takes the same
-/// answer rather than a refusal, because the fail-closed equality is the
-/// MAJOR's and this key is not part of it. Reading a garbled edition as the
-/// floor credits the peer with the least it can be spelling, which is the
-/// direction that cannot invent a capability.
-fn edition_of(preface: &Value) -> u32 {
-    preface
-        .get(EDITION_KEY)
-        .and_then(Value::as_u64)
-        .and_then(|stated| u32::try_from(stated).ok())
-        .unwrap_or(FLOOR)
 }
 
 /// **The peer's preface frame, if one came at all.** `None` is the wire: a read

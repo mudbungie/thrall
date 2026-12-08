@@ -4,8 +4,9 @@
 //! Split on the seam the code is: [`channel`] is one conversation with one
 //! server, [`ending`] is what that conversation's failure means for the
 //! channel's lifetime, [`skew`] is the one ending that means it at every leg,
-//! [`redial`] is that lifetime, and [`fan`] is every channel a box holds,
-//! served at once. The fixtures they share live here.
+//! [`redial`] is that lifetime, [`push`], [`jobs`], [`stream`] and [`reach`]
+//! are the work a held read hands over, and [`fan`] is every channel a box
+//! holds, served at once. The fixtures they share live here.
 
 use crate::channel::Channel;
 use crate::channel::material::read_dir;
@@ -48,14 +49,8 @@ fn echo(
     }
 }
 
-/// An executor that dies. Every path through `hold` answers a sentence, so
-/// this is the only way a channel's thread can end without one.
-fn boom(_: &[Local], _: &Invocation, _: Option<&mut dyn FnMut(Piece) -> bool>) -> Capture {
-    panic!("an executor that died");
-}
-
-/// No pushed job running, and nowhere a job would say anything — what every
-/// conversation with a server that does not push is handed.
+/// No pushed job running, and nowhere a job would say anything — what a
+/// conversation driven without its lifetime is handed.
 fn idle() -> Pushed {
     Pushed::new(&aside(), &unwaited())
 }
@@ -64,12 +59,6 @@ fn idle() -> Pushed {
 /// identical, so it wrote nothing (REMOTE §5.1's `wrote`, PROTOCOL 8).
 fn advertised() -> Value {
     json!({"ok": true, "kind": "advertised", "wrote": false})
-}
-
-/// The receipt that says the server CHANGED the document. On a re-assertion
-/// that is this box learning it was disarmed while a tool ran.
-fn restored() -> Value {
-    json!({"ok": true, "kind": "advertised", "wrote": true})
 }
 
 fn work(rows: Vec<Value>) -> Value {
@@ -163,8 +152,6 @@ fn gesture(server: &Server, n: usize) -> Value {
 
 /// One conversation with one server.
 mod channel;
-/// What a channel says while it is still serving.
-mod disarm;
 /// What a failure means for the channel's lifetime.
 mod ending;
 /// Every channel this box holds, at once.
@@ -183,5 +170,3 @@ mod report;
 mod skew;
 /// A capture posted in pieces, and what each answer to a post does.
 mod stream;
-/// The capture the wire swallowed, and the dial that posts it.
-mod swallowed;

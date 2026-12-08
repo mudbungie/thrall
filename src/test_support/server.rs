@@ -18,10 +18,10 @@
 //! answer ends in a terminator — or hang up before the handshake, which is a
 //! server that could not be reached at all.
 //!
-//! **It states the FLOOR as its edition unless a test says otherwise** (REMOTE
-//! §3.2). A server speaking this major is at the floor or above it by
-//! definition, so the floor is the least a real one can say;
-//! [`Server::streaming`] states the edition that reads a capture in pieces.
+//! **It states the edition this crate's vendored ledger is at** (REMOTE §3.2),
+//! as a real server of this major does. Nothing reads it back: a foot gates
+//! nothing on a server's edition, because no shape it speaks is stamped above
+//! the floor.
 //!
 //! **It states the server's protocol number, not this crate's** (bl-e0f0).
 //! Every fixture here dials at [`crate::corpus::PROTOCOL`], a literal copied
@@ -51,15 +51,6 @@ use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Value, json};
 
 use crate::channel::{frame, material, tls};
-
-/// **The edition of a server that neither streams nor pushes** — one under
-/// `partial`'s stamp, which is what the suite's ordinary stand-in states.
-///
-/// No server of major 20 is this old: the major was cut at 33, past both
-/// stamps. It is stated here, explicitly and under the floor, only because the
-/// one-post completion and the serial read are still in the crate and this is
-/// what keeps them judged until bl-25a0 deletes them and this constant.
-const BELOW: u32 = crate::channel::hello::STREAMS - 1;
 
 /// **What the server does with one connection.**
 #[derive(Clone)]
@@ -110,7 +101,7 @@ impl Server {
     /// the two ends disagree without a second code path.
     pub(crate) fn start(dir: &Path, protocol: u32, script: Vec<Vec<Value>>) -> Self {
         let script = script.into_iter().map(|frames| Dial::Answers(vec![frames]));
-        Self::scripted(dir, protocol, BELOW, script.collect())
+        Self::served(dir, protocol, script.collect(), tls::provider())
     }
 
     /// **A server under a `provider` the test chose**, answering one dial —
@@ -118,14 +109,14 @@ impl Server {
     /// no other.
     pub(crate) fn offering(dir: &Path, provider: Arc<CryptoProvider>) -> Self {
         let script = vec![Dial::Answers(Vec::new())];
-        Self::served(dir, crate::corpus::PROTOCOL, BELOW, script, provider)
+        Self::served(dir, crate::corpus::PROTOCOL, script, provider)
     }
 
     /// A server that states its version, takes what the foot says — and then
     /// **goes away mid-conversation**. One connection, and then the port is
     /// gone too.
     pub(crate) fn vanishes(dir: &Path) -> Self {
-        Self::scripted(dir, crate::corpus::PROTOCOL, BELOW, vec![Dial::Vanishes])
+        Self::scripted(dir, vec![Dial::Vanishes])
     }
 
     /// **A server that drops some dials and answers others**: `None` is the
@@ -136,39 +127,21 @@ impl Server {
         let dial =
             |answer: Option<Vec<Value>>| answer.map_or(Dial::Vanishes, |f| Dial::Answers(vec![f]));
         let script = script.into_iter().map(dial).collect();
-        Self::scripted(dir, crate::corpus::PROTOCOL, BELOW, script)
+        Self::scripted(dir, script)
     }
 
-    /// **A server that reads a capture posted in pieces** (REMOTE §5.7) and
-    /// does not push: it states 31, the last edition before `holding`, and the
-    /// script says what each connection does.
-    pub(crate) fn streaming(dir: &Path, script: Vec<Dial>) -> Self {
-        let edition = crate::channel::hello::PUSHES - 1;
-        Self::scripted(dir, crate::corpus::PROTOCOL, edition, script)
+    /// **A server of this foot's own major, scripted per connection**: the
+    /// script says what each dial does, in the order they are dialled.
+    pub(crate) fn scripted(dir: &Path, script: Vec<Dial>) -> Self {
+        Self::served(dir, crate::corpus::PROTOCOL, script, tls::provider())
     }
 
-    /// **A server that pushes** (REMOTE §5.8): it states the edition this
-    /// vendored ledger is at, which is past `holding`'s stamp.
-    pub(crate) fn pushing(dir: &Path, script: Vec<Dial>) -> Self {
+    /// The one listener, stating `protocol` under `provider`: serve one
+    /// connection per script entry, in the order they are dialled — each on a
+    /// thread of its own, because a foot holds its read open while its jobs
+    /// dial to post.
+    fn served(dir: &Path, protocol: u32, script: Vec<Dial>, provider: Arc<CryptoProvider>) -> Self {
         let edition = crate::corpus::ledger::edition();
-        Self::scripted(dir, crate::corpus::PROTOCOL, edition, script)
-    }
-
-    /// The one listener: serve one connection per script entry, in the order
-    /// they are dialled — each on a thread of its own, because a pushing foot
-    /// holds its read open while its jobs dial to post.
-    fn scripted(dir: &Path, protocol: u32, edition: u32, script: Vec<Dial>) -> Self {
-        Self::served(dir, protocol, edition, script, tls::provider())
-    }
-
-    /// [`scripted`](Self::scripted), under `provider`.
-    fn served(
-        dir: &Path,
-        protocol: u32,
-        edition: u32,
-        script: Vec<Dial>,
-        provider: Arc<CryptoProvider>,
-    ) -> Self {
         let config = server_config(dir, provider);
         let (listener, seen) = bound(dir);
         let recorded = Arc::clone(&seen);

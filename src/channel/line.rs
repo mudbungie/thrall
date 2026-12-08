@@ -9,8 +9,8 @@
 //! per sentence.
 //!
 //! It is split from [`channel`](super) on the seam between *which* server and
-//! *this* connection to it: the ladder, the kept endpoint and the edition are
-//! the channel's and outlive every line.
+//! *this* connection to it: the ladder and the kept endpoint are the channel's
+//! and outlive every line.
 
 use std::time::Duration;
 
@@ -44,22 +44,21 @@ pub(crate) struct Line {
 impl Line {
     /// Take up a connection the ladder climbed to: bound its reads, state
     /// this end's version, send `request` in the same breath, and confirm the
-    /// server's. What comes back beside the line is the server's EDITION.
-    /// `quiet` is the channel's read bound — [`READ_TIMEOUT`] outside the
+    /// server's. `quiet` is the channel's read bound — [`READ_TIMEOUT`] outside the
     /// suite.
     pub(super) fn open(
         tls: Tls,
         address: String,
         request: &Value,
         quiet: Duration,
-    ) -> Result<(Self, u32), Failure> {
+    ) -> Result<Self, Failure> {
         let mut line = Self { tls, address };
         let bounded = line.tls.sock.set_read_timeout(Some(quiet));
         bounded.map_err(|e| Failure::Wire(format!("connect {}: {e}", line.address)))?;
         hello::state(&mut line.tls).map_err(|e| line.failed("send", &e))?;
         line.send(request)?;
-        let edition = hello::confirm(&mut line.tls)?;
-        Ok((line, edition))
+        hello::confirm(&mut line.tls)?;
+        Ok(line)
     }
 
     /// Write one more request on this connection.

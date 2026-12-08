@@ -22,12 +22,12 @@
 //! bytes stop being bytes and nothing downstream carries an encoding case. A
 //! tool whose output is not UTF-8 loses exactly the bytes no `String` can name.
 //!
-//! **One bound, and which one is the server's edition** (REMOTE §5.3, §5.7;
-//! `stream`). To a server that reads a capture posted in pieces, the run is
-//! posted while it is produced and lives while its asker listens: a refused
-//! post stops the child, and there is no clock of this box's own. To an older
-//! server this box's [`DEADLINE`] terminates the child and answers with a
-//! sentence. Neither is a knob.
+//! **One bound, and which one is whether there is somewhere to post** (REMOTE
+//! §5.3, §5.7; `stream`). Handed a post — and the loop always hands one down
+//! (`run::held`) — the run is posted while it is produced and lives while its
+//! asker listens: a refused post stops the child, and there is no clock of
+//! this box's own. Handed none, this box's [`DEADLINE`] terminates the child
+//! and answers with a sentence. Neither is a knob.
 //!
 //! **Containment honesty** (DESIGN §3.5): what thrall enforces locally is the
 //! operator's config — which names may run at all, with which argv and in which
@@ -76,7 +76,7 @@ mod stream;
 
 pub use stream::CADENCE;
 
-/// **This box's own bound on one tool, for a server that takes one capture.**
+/// **This box's own bound on one tool, for a run with nowhere to post.**
 /// It is not a knob: a tool that has not answered is working, and the asking
 /// side's longer patience is what covers the case where this whole process
 /// went away. A run posted in pieces is not under it (`stream`).

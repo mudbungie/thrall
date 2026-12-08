@@ -4,10 +4,12 @@
 use super::serve;
 use crate::channel::entries;
 use crate::config;
-use crate::test_support::server::Server;
+use crate::test_support::server::{Dial, Server};
 use crate::test_support::{Scratch, aside, mint, unwaited};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Write this box's tool document, offering one tool that echoes its input.
 fn offering(root: &Path) {
@@ -97,36 +99,56 @@ fn every_channel_that_stopped_answers_under_its_own_name() {
 /// a tool the operator's document enables; the tool runs here; and what comes
 /// back over the wire is what the command actually printed. Every leg is real:
 /// a real mTLS channel, a real version preface, a real child process.
+///
+/// The read is one the test holds open, as a server does: the job is written
+/// on it, and once its capture has been posted the read is ended the way a
+/// newer activation ends one — which is the sentence this foot stops on.
 #[test]
 fn a_foot_advertises_is_invoked_and_answers_with_what_ran() {
     let scratch = Scratch::new();
     offering(scratch.path());
-    let server = channel(
-        scratch.path(),
-        "server",
-        vec![
-            advertised(),
-            json!({"ok": true, "kind": "invocations",
-                   "rows": [{"invocation": "i-1", "tool": "Echo",
-                             "input": {"command": "echo hi"}}]}),
-            json!({"ok": true, "kind": "routed", "invocation": "i-1",
-                   "capture": {"stdout": "", "stderr": "", "exit_code": 0}}),
-            refusal("the server is going down"),
-        ],
-    );
-    let said = serve(scratch.path(), &aside(), &unwaited());
-    assert_eq!(said.text, "thrall: server: the server is going down");
+    let dir = entries::dir(scratch.path()).join("server");
+    mint::material(&dir);
+    let (frames, read) = std::sync::mpsc::channel();
+    let receipt = json!({"ok": true, "kind": "routed", "invocation": "i-1",
+                         "capture": {"stdout": "", "stderr": "", "exit_code": 0}});
+    let script = vec![
+        Dial::one(advertised()),
+        Dial::Held(Arc::new(Mutex::new(read))),
+        // A run is one post or several, by how the child's exit and its
+        // output raced; every one of them is answered.
+        Dial::run(vec![receipt; 4]),
+    ];
+    let server = Server::scripted(&dir, script);
+    let gestures = || -> Vec<Value> {
+        let heard = server.heard().into_iter();
+        heard.filter(|v| v.get("op").is_some()).collect()
+    };
+    let root = scratch.path().to_path_buf();
+    let serving = std::thread::spawn(move || serve(&root, &aside(), &unwaited()));
+    let work = json!({"ok": true, "kind": "invocations",
+                      "rows": [{"invocation": "i-1", "tool": "Echo",
+                                "input": {"command": "echo hi"}}]});
+    frames.send(Some(work)).expect("the read is held");
+    let patience = Instant::now() + Duration::from_secs(10);
+    while !gestures().iter().any(|post| post.get("capture").is_some()) {
+        assert!(Instant::now() < patience, "timed out waiting for the post");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let over = json!({"ok": true, "kind": "invocations", "rows": [], "superseded": true});
+    frames.send(Some(over)).expect("the read is held");
+    let said = serving.join().expect("served");
+    assert_eq!(said.code, 1);
+    assert!(said.text.starts_with("thrall: server: "), "{}", said.text);
+    assert!(said.text.contains("newer activation"), "{}", said.text);
 
-    let gestures: Vec<Value> = server
-        .heard()
-        .into_iter()
-        .filter(|v| v.get("op").is_some())
-        .collect();
+    let gestures = gestures();
     let ops: Vec<&str> = gestures
         .iter()
         .filter_map(|v| v.get("op")?.as_str())
         .collect();
-    assert_eq!(ops, ["advertise", "invocations", "complete", "advertise"]);
+    assert_eq!(ops[..2], ["advertise", "invocations"]);
+    assert!(ops[2..].iter().all(|op| *op == "complete"), "{ops:?}");
 
     // What it presented is the document's projection: three keys, no argv.
     assert_eq!(
@@ -135,63 +157,15 @@ fn a_foot_advertises_is_invoked_and_answers_with_what_ran() {
                 "description": "echo the invocation's input",
                 "input_schema": {"type": "object"}}])
     );
-    // And what it answered is what the command printed: the input, echoed.
-    assert_eq!(
-        gestures[2],
-        json!({"op": "complete", "invocation": "i-1",
-               "capture": {"stdout": "{\"command\":\"echo hi\"}",
-                           "stderr": "", "exit_code": 0}})
-    );
-}
-
-/// **A tool that outproduces the wire is answered, not fatal** (bl-6028). Its
-/// output is past `frame::MAX_FRAME`, so before the capture had a bound of its
-/// own the completion was refused by the framing, the refusal read as a dead
-/// channel, the foot exited, and the invocation was never answered by
-/// anything. Now the capture is bounded where the bytes are produced, so the
-/// completion goes out, the sentence rides in the capture, and the loop asks
-/// for its next work.
-#[test]
-fn a_capture_too_big_for_the_wire_is_answered_and_the_channel_goes_on() {
-    let scratch = Scratch::new();
-    let over = crate::channel::frame::MAX_FRAME + 1;
-    running(scratch.path(), &format!("yes hello | head -c {over}"));
-    let server = channel(
-        scratch.path(),
-        "server",
-        vec![
-            advertised(),
-            json!({"ok": true, "kind": "invocations",
-                   "rows": [{"invocation": "i-1", "tool": "Echo", "input": {}}]}),
-            json!({"ok": true, "kind": "routed", "invocation": "i-1",
-                   "capture": {"stdout": "", "stderr": "", "exit_code": 0}}),
-            refusal("the server is going down"),
-        ],
-    );
-    let said = serve(scratch.path(), &aside(), &unwaited());
-    assert_eq!(said.text, "thrall: server: the server is going down");
-
-    let gestures: Vec<Value> = server
-        .heard()
-        .into_iter()
-        .filter(|v| v.get("op").is_some())
-        .collect();
-    let ops: Vec<&str> = gestures
+    // And what it answered is what the command printed: the input, echoed —
+    // in the final post, or in a piece posted ahead of it.
+    let printed: String = gestures[2..]
         .iter()
-        .filter_map(|v| v.get("op")?.as_str())
+        .filter_map(|post| {
+            post["partial"]["stdout"]
+                .as_str()
+                .or(post["capture"]["stdout"].as_str())
+        })
         .collect();
-    assert_eq!(ops, ["advertise", "invocations", "complete", "advertise"]);
-    let capture = &gestures[2]["capture"];
-    assert_eq!(
-        capture["stdout"].as_str().map(str::len),
-        Some(crate::exec::CAPTURE_LIMIT)
-    );
-    assert!(
-        capture["stderr"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("stdout exceeded this box's"),
-        "{capture}"
-    );
-    assert_eq!(capture["exit_code"], json!(0));
+    assert_eq!(printed, "{\"command\":\"echo hi\"}");
 }

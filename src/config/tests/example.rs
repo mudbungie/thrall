@@ -133,8 +133,9 @@ fn the_bz_entry_advertises_a_command_line_and_runs_brazen_s_envelope_mode() {
 }
 
 /// **The recipe and its two warnings are in the one place an operator reads.**
-/// The trust sentence is REMOTE §5.7's own, and the serial limit names its
-/// remedy; an entry pasted without either is a grant nobody understood.
+/// The trust sentence is REMOTE §5.7's own, and the box says that calls do not
+/// queue behind each other; an entry pasted without the first is a grant
+/// nobody understood.
 #[test]
 fn the_readme_says_what_serving_model_calls_takes_and_what_it_trusts() {
     let readme = readme();
@@ -145,7 +146,7 @@ fn the_readme_says_what_serving_model_calls_takes_and_what_it_trusts() {
         "`<row>@<client>`",
         "handed whole\nconversations and authors the model's output",
         "trusting it with the conversation",
-        "second foot on the box under its own\nleaf",
+        "**Every call at once.**",
     ] {
         assert!(
             readme.contains(said),

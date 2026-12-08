@@ -1,23 +1,18 @@
-//! **A capture is N ≥ 1 posts** (yog's `docs/REMOTE.md` §5.7): the loop's half
-//! of the streamed form, against a server that states the edition which reads
-//! it — and against one that does not.
+//! **A capture is N ≥ 1 posts** (yog's `docs/REMOTE.md` §5.7): a job's half of
+//! the streamed form, and what each answer to a post does to its run.
 //!
 //! The executor here is a script that posts twice and returns the rest, so
 //! every frame below is literal; what a real child does under the same post is
-//! `exec::tests::stream`'s, and the last test joins the two.
+//! `exec::tests::stream`'s, and `reach` joins the two.
 
-use super::super::held::Held;
-use super::super::hold::{Ending, hold};
-use super::{
-    advertised, aside, gesture, idle, ops, receipt, refusal, row, said, server_at, set, work,
-};
-use crate::channel::Channel;
-use crate::channel::material::read_dir;
+use super::push::{heard, push, pushing, read, serve, supersede, until};
+use super::{advertised, gesture, ops, receipt, refusal, row, work};
 use crate::config::Local;
 use crate::exec::STOPPED;
 use crate::invocation::{Capture, Invocation, Piece};
+use crate::run::hold::ending::SUPERSEDED;
 use crate::test_support::server::{Dial, Server};
-use crate::test_support::{Scratch, mint};
+use crate::test_support::{Notices, Scratch, unwaited};
 use serde_json::{Value, json};
 
 /// What a run is worth when nobody reads it.
@@ -29,8 +24,7 @@ fn ended(stdout: &str, exit_code: i32) -> Capture {
     }
 }
 
-/// An executor that says `one`, then `two`, and answers `rest` — or all three
-/// at once, to a loop that hands it nowhere to post.
+/// An executor that says `one`, then `two`, and answers `rest`.
 pub(super) fn chatty(
     _: &[Local],
     _: &Invocation,
@@ -40,9 +34,7 @@ pub(super) fn chatty(
         stdout: stdout.to_owned(),
         stderr: String::new(),
     };
-    let Some(post) = post else {
-        return ended("onetworest", 0);
-    };
+    let post = post.expect("the loop always hands down somewhere to post");
     if post(piece("one")) && post(piece("two")) {
         ended("rest", 0)
     } else {
@@ -62,49 +54,29 @@ pub(super) fn partial(id: &str, stdout: &str) -> Value {
            "partial": {"stdout": stdout, "stderr": ""}})
 }
 
-/// A channel to a server that reads a capture in pieces, scripted per dial.
-pub(super) fn streaming(script: Vec<Dial>) -> (Scratch, Server, Channel) {
-    let scratch = Scratch::new();
-    mint::material(scratch.path());
-    let server = Server::streaming(scratch.path(), script);
-    let held = read_dir(scratch.path())
-        .expect("readable")
-        .expect("provisioned");
-    let channel = Channel::open(&held).expect("opened");
-    (scratch, server, channel)
-}
-
-/// The two dials every channel opens with: its advertisement, and the read
-/// that hands it `i-1`.
-pub(super) fn handed() -> Vec<Dial> {
-    vec![
-        Dial::one(advertised()),
-        Dial::one(work(vec![row("i-1", "Bash")])),
-    ]
-}
-
-/// The two dials that follow a hand-off, and stop the channel at its next
-/// read.
-pub(super) fn stop() -> Vec<Dial> {
-    vec![Dial::one(advertised()), Dial::one(refusal("stop"))]
+/// **One channel handed `i-1`, whose posts meet `posts`** — the dials that
+/// follow the advertisement and the read — served until the server has heard
+/// `completes` posts, and then superseded. What comes back is what the server
+/// heard and what this host said while serving.
+pub(super) fn run_of(posts: Vec<Dial>, completes: usize) -> (Scratch, Server, Vec<String>) {
+    let (frames, held) = read();
+    let script = [vec![Dial::one(advertised()), held], posts].concat();
+    let (scratch, server, channel) = pushing(script);
+    let (notices, notice) = Notices::new();
+    let serving = serve(channel, chatty, notice, unwaited());
+    push(&frames, work(vec![row("i-1", "Bash")]));
+    until("the run's posts", || {
+        heard(&server, "complete") >= completes
+    });
+    supersede(&frames);
+    assert_eq!(serving.join().expect("served"), SUPERSEDED);
+    (scratch, server, notices.heard())
 }
 
 #[test]
 fn a_run_is_posted_in_pieces_over_one_connection() {
     let run = Dial::run(vec![posted("i-1"), posted("i-1"), receipt("i-1")]);
-    let script = [handed(), vec![run], stop()].concat();
-    let (_scratch, server, mut channel) = streaming(script);
-    assert_eq!(
-        said(hold(
-            &mut channel,
-            &set(),
-            chatty,
-            &aside(),
-            None,
-            &mut idle()
-        )),
-        "stop"
-    );
+    let (_scratch, server, said) = run_of(vec![run], 3);
     assert_eq!(
         ops(&server),
         [
@@ -112,9 +84,7 @@ fn a_run_is_posted_in_pieces_over_one_connection() {
             "invocations",
             "complete",
             "complete",
-            "complete",
-            "advertise",
-            "invocations"
+            "complete"
         ]
     );
     assert_eq!(gesture(&server, 2), partial("i-1", "one"));
@@ -131,91 +101,38 @@ fn a_run_is_posted_in_pieces_over_one_connection() {
         .filter(|said| said.get("protocol").is_some())
         .count();
     assert_eq!(
-        dials, 5,
-        "three posts, one connection: five dials and not seven"
+        dials, 3,
+        "three posts, one connection: three dials and not five"
     );
+    assert_eq!(said, Vec::<String>::new());
 }
 
+/// **A refused post is the asker's ordinary stop**: the run is dropped, no
+/// capture is posted for it, nothing is said — and the next job this host is
+/// handed runs whole.
 #[test]
-fn an_older_edition_gets_one_post() {
-    let scratch = Scratch::new();
+fn a_refused_post_drops_the_run_and_the_host_takes_its_next_job() {
+    let (frames, held) = read();
     let script = vec![
-        advertised(),
-        work(vec![row("i-1", "Bash")]),
-        receipt("i-1"),
-        advertised(),
-        refusal("stop"),
+        Dial::one(advertised()),
+        held,
+        Dial::one(refusal("nobody is listening for \"i-1\"")),
+        Dial::run(vec![posted("i-2"), posted("i-2"), receipt("i-2")]),
     ];
-    let server = server_at(scratch.path(), script);
-    let held = read_dir(scratch.path())
-        .expect("readable")
-        .expect("provisioned");
-    let mut channel = Channel::open(&held).expect("opened");
-    assert_eq!(
-        said(hold(
-            &mut channel,
-            &set(),
-            chatty,
-            &aside(),
-            None,
-            &mut idle()
-        )),
-        "stop"
-    );
-    assert_eq!(
-        ops(&server),
-        [
-            "advertise",
-            "invocations",
-            "complete",
-            "advertise",
-            "invocations"
-        ]
-    );
-    assert_eq!(
-        gesture(&server, 2),
-        json!({"op": "complete", "invocation": "i-1",
-               "capture": {"stdout": "onetworest", "stderr": "", "exit_code": 0}}),
-        "a server below the stamp is never written a partial"
-    );
-}
-
-#[test]
-fn a_refused_post_drops_the_run_and_the_channel_takes_its_next_invocation() {
-    let script = [
-        handed(),
-        vec![
-            Dial::one(refusal("nobody is listening for \"i-1\"")),
-            Dial::one(advertised()),
-            Dial::one(work(vec![row("i-2", "Bash")])),
-            Dial::run(vec![posted("i-2"), posted("i-2"), receipt("i-2")]),
-        ],
-        stop(),
-    ]
-    .concat();
-    let (_scratch, server, mut channel) = streaming(script);
-    assert_eq!(
-        said(hold(
-            &mut channel,
-            &set(),
-            chatty,
-            &aside(),
-            None,
-            &mut idle()
-        )),
-        "stop",
-        "the refusal ended nothing: it is the asker's ordinary stop"
-    );
+    let (_scratch, server, channel) = pushing(script);
+    let (notices, notice) = Notices::new();
+    let serving = serve(channel, chatty, notice, unwaited());
+    push(&frames, work(vec![row("i-1", "Bash")]));
+    until("the refused post", || heard(&server, "complete") == 1);
+    push(&frames, work(vec![row("i-2", "Bash")]));
+    until("the second run", || heard(&server, "complete") == 4);
+    supersede(&frames);
+    assert_eq!(serving.join().expect("served"), SUPERSEDED);
     let completes: Vec<Value> = server
         .heard()
         .into_iter()
         .filter(|said| said["op"] == "complete")
         .collect();
-    assert_eq!(
-        completes.len(),
-        4,
-        "one refused post, then a whole second run"
-    );
     assert_eq!(completes[0], partial("i-1", "one"));
     assert!(
         completes
@@ -223,72 +140,55 @@ fn a_refused_post_drops_the_run_and_the_channel_takes_its_next_invocation() {
             .all(|said| said["invocation"] != "i-1" || said.get("capture").is_none()),
         "a dropped run posts no capture"
     );
+    assert_eq!(
+        notices.heard(),
+        Vec::<String>::new(),
+        "the refusal ended nothing and is nothing to report"
+    );
 }
 
 #[test]
-fn a_refused_capture_post_is_dropped_and_the_channel_reads_on() {
+fn a_refused_capture_post_is_dropped_and_nothing_is_said() {
     let run = Dial::run(vec![
         posted("i-1"),
         posted("i-1"),
         refusal("no invocation \"i-1\""),
     ]);
-    let (_scratch, server, mut channel) = streaming([handed(), vec![run], stop()].concat());
-    assert_eq!(
-        said(hold(
-            &mut channel,
-            &set(),
-            chatty,
-            &aside(),
-            None,
-            &mut idle()
-        )),
-        "stop"
-    );
-    assert_eq!(ops(&server).len(), 7, "it presented and read again");
+    let (_scratch, server, said) = run_of(vec![run], 3);
+    assert_eq!(heard(&server, "complete"), 3, "it was posted once");
+    assert_eq!(said, Vec::<String>::new());
 }
 
+/// **The capture's own post, swallowed, is held with only what was not
+/// posted**: the server already holds the pieces, so the post made again on a
+/// connection of its own carries the remainder and nothing else.
 #[test]
-fn a_post_the_wire_swallowed_ends_the_run_and_the_channel_is_dialled_again() {
-    let (_scratch, _server, mut channel) = streaming([handed(), vec![Dial::Vanishes]].concat());
-    let Ending::Again {
-        held, predecessor, ..
-    } = hold(&mut channel, &set(), chatty, &aside(), None, &mut idle())
-    else {
-        panic!("a wire that dropped is worth another dial");
-    };
-    assert!(!predecessor, "the wire is nobody's refusal");
+fn the_capture_s_own_post_swallowed_is_posted_again_with_only_what_was_not_posted() {
+    let swallowed = Dial::run(vec![posted("i-1"), posted("i-1")]);
+    let again = Dial::run(vec![receipt("i-1")]);
+    let (_scratch, server, said) = run_of(vec![swallowed, again], 3);
+    let last = server
+        .heard()
+        .into_iter()
+        .rfind(|said| said["op"] == "complete")
+        .expect("a post");
     assert_eq!(
-        held, None,
-        "a run that never finished left no capture to hold"
+        last,
+        json!({"op": "complete", "invocation": "i-1",
+               "capture": {"stdout": "rest", "stderr": "", "exit_code": 0}})
     );
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("held and posted again"), "{said:?}");
 }
 
+/// **An answer no gesture can earn stops the run**, and this host says so: the
+/// channel is not ended by it, because a post is a job's and meets no leg.
 #[test]
-fn the_capture_s_own_post_swallowed_is_held_with_only_what_was_not_posted() {
-    let run = Dial::run(vec![posted("i-1"), posted("i-1")]);
-    let (_scratch, _server, mut channel) = streaming([handed(), vec![run]].concat());
-    let Ending::Again { held, .. } =
-        hold(&mut channel, &set(), chatty, &aside(), None, &mut idle())
-    else {
-        panic!("a dropped completion must be worth another dial");
-    };
-    assert_eq!(
-        held,
-        Some(Held {
-            id: "i-1".to_owned(),
-            capture: ended("rest", 0),
-        }),
-        "the next dial posts the remainder, and the server already holds the rest"
-    );
-}
-
-#[test]
-fn an_answer_no_gesture_can_earn_ends_the_channel_in_the_middle_of_a_run() {
+fn an_answer_no_gesture_can_earn_stops_the_run_and_is_said() {
     let board = Dial::one(json!({"ok": true, "kind": "board"}));
-    let (_scratch, _server, mut channel) = streaming([handed(), vec![board]].concat());
-    let ending = hold(&mut channel, &set(), chatty, &aside(), None, &mut idle());
-    assert_eq!(
-        ending,
-        Ending::Over("reply: unusable kind \"board\"".to_owned())
-    );
+    let (_scratch, server, said) = run_of(vec![board], 1);
+    assert_eq!(heard(&server, "complete"), 1, "nothing more was posted");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("unusable kind \"board\""), "{said:?}");
+    assert!(said[0].contains("stopped and nothing more"), "{said:?}");
 }

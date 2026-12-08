@@ -6,16 +6,14 @@
 //! is no inbound direction. That is not a property of this file — it is the
 //! whole shape of it: there is a [`Channel::ask`] and there is nothing else.
 //!
-//! **One connection per ask, held only while waiting — and one per RUN, for a
-//! run that is posted in pieces** (REMOTE §5.7; [`Channel::post`], [`Line`]).
-//! A foot's life is one
-//! follow-class read (`invocations`, bl-a2ea) whose answer takes as long as it
-//! takes, and a connection is held for exactly that. Between asks, and for the
-//! whole time it is executing something, it is *absent* — which is why the
-//! server does not treat presence as the routing predicate (REMOTE §5's
-//! amendment: the mailbox queue is). Nothing is held across asks: the server
-//! listens on a public port (REMOTE §15), so a dial costs milliseconds and
-//! there is no connection dear enough to keep.
+//! **One connection per ask, one held open for the read, and one per RUN**
+//! (REMOTE §5.7, §5.8; [`Channel::listen`], [`Channel::post`], [`Line`]). A
+//! foot's life is one follow-class read (`invocations`, bl-a2ea) that stays
+//! open and is written a frame per job, so that connection is held for as long
+//! as the foot is up; each job posts on a connection of its own, held for that
+//! run. Nothing else is held across asks: the server listens on a public port
+//! (REMOTE §15), so a dial costs milliseconds and there is no other connection
+//! dear enough to keep.
 //!
 //! **The entry states a list of endpoints and the dial tries them in order**
 //! (REMOTE §15.3; [`ladder`]): the one that answered is kept for the rest of
@@ -75,8 +73,8 @@ type Tls = StreamOwned<ClientConnection, TcpStream>;
 /// A foot's end of one wire.
 ///
 /// **It is `Clone` so a pushed job can post on a connection of its own**
-/// (REMOTE §5.8): a clone is the same server, the same identity and the same
-/// edition, and shares no connection with the read it was cloned beside.
+/// (REMOTE §5.8): a clone is the same server and the same identity, and shares
+/// no connection with the read it was cloned beside.
 #[derive(Debug, Clone)]
 pub struct Channel {
     config: Arc<ClientConfig>,
@@ -87,10 +85,6 @@ pub struct Channel {
     /// run, never disk (REMOTE §15.3).
     kept: usize,
     client: String,
-    /// The edition the server stated on the last dial (REMOTE §3.2), and the
-    /// [`FLOOR`](hello::FLOOR) until one has: the least a server of this major
-    /// can be spelling.
-    edition: u32,
     /// How long one read waits for a frame before the wire is judged gone
     /// ([`line::READ_TIMEOUT`]; the suite shortens it).
     quiet: std::time::Duration,
@@ -119,7 +113,6 @@ impl Channel {
             endpoints: m.address.iter().map(named).collect::<Result<_, String>>()?,
             kept: 0,
             client,
-            edition: hello::FLOOR,
             quiet: line::READ_TIMEOUT,
         })
     }
@@ -134,18 +127,6 @@ impl Channel {
     /// The client identity this channel presents — the leaf's own common name.
     pub fn client(&self) -> String {
         self.client.clone()
-    }
-
-    /// **Whether this server reads a capture posted in pieces** (REMOTE §5.7):
-    /// its edition, as last stated, is at or above the stamp of `partial`.
-    pub(crate) fn streams(&self) -> bool {
-        self.edition >= hello::STREAMS
-    }
-
-    /// **Whether this server pushes work over one open read** (REMOTE §5.8):
-    /// its edition, as last stated, is at or above the stamp of `holding`.
-    pub(crate) fn pushes(&self) -> bool {
-        self.edition >= hello::PUSHES
     }
 
     /// Send one request and read its whole answer: every frame up to the
@@ -208,15 +189,11 @@ impl Channel {
     /// **Both ends state a version before either reads** (REMOTE §3), and the
     /// request goes out in the same breath as this end's preface — so
     /// confirming the server's costs no round trip, and a mismatch refuses
-    /// before a frame of the answer is decoded. **The server's EDITION comes
-    /// back from that confirmation and is kept** (REMOTE §3.2): it is what
-    /// [`Channel::streams`] answers from.
+    /// before a frame of the answer is decoded.
     fn dial(&mut self, request: &Value, reaches: usize) -> Result<Line, Failure> {
         let (tls, kept) = self.climb(reaches).map_err(Failure::Wire)?;
         self.kept = kept.at;
-        let (line, edition) = Line::open(tls, kept.address, request, self.quiet)?;
-        self.edition = edition;
-        Ok(line)
+        Line::open(tls, kept.address, request, self.quiet)
     }
 
     /// The ladder, climbed until it answers or `reaches` climbs have failed;

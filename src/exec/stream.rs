@@ -1,13 +1,12 @@
 //! **A run posted while it is produced** (yog's `docs/REMOTE.md` §5.7): how
 //! often, and where a stream may be cut.
 //!
-//! **A capture is N ≥ 1 posts.** To a server that reads the streamed form, the
-//! executor hands over what the child has written whenever there is something
-//! to hand over or [`CADENCE`] has passed, and the answer to each hand-over is
-//! whether anybody is still listening. That answer **replaces the fixed
-//! deadline**: a model call outlasts two minutes routinely, and the only party
-//! that knows how long a run is worth is the one waiting for it. To an older
-//! server nothing here is spent — one capture, under the deadline, as before.
+//! **A capture is N ≥ 1 posts.** The executor hands over what the child has
+//! written whenever there is something to hand over or [`CADENCE`] has passed,
+//! and the answer to each hand-over is whether anybody is still listening.
+//! That answer **replaces the fixed deadline**: a model call outlasts two
+//! minutes routinely, and the only party that knows how long a run is worth is
+//! the one waiting for it.
 //!
 //! **The post is a parameter and its answer is a `bool`**: `true` while
 //! somebody is listening, `false` when the run must stop — the server refused

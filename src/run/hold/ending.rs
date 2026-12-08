@@ -16,7 +16,6 @@
 //! component"* — so a foot that dialled again would spend a handshake a minute
 //! to be told the same thing until somebody installed a new binary (bl-5d62).
 
-use super::held::Held;
 use crate::channel::Failure;
 
 /// **How a channel ended, and whether taking it up again could help.**
@@ -42,16 +41,10 @@ pub(crate) enum Ending {
         /// hold, which is the evidence that this channel was real — and a
         /// hammering loop cannot manufacture it.
         served: bool,
-        /// **The capture the wire swallowed on the way out**, when this ending
-        /// is carrying one: the next dial posts it first, ahead of the read
-        /// that releases the server's lease (REMOTE §5.6 ruling 1, [`Held`]).
-        /// `None` is the ordinary ending, which has nothing in flight.
-        held: Option<Held>,
     },
     /// **This channel is over.** This box's own material, a server refusing
-    /// what this box offers or what it captured, or an answer no foot gesture
-    /// can earn: dialling again would ask the same question and get the same
-    /// answer.
+    /// what this box offers, or an answer no foot gesture can earn: dialling
+    /// again would ask the same question and get the same answer.
     Over(String),
 }
 
@@ -88,10 +81,11 @@ pub(crate) const SUPERSEDED: &str = "a newer activation of this box's certificat
     another process is presenting this certificate: stop it, then restart this one";
 
 /// Which gesture was in flight, which is the whole of what decides a refusal.
+/// A post is neither: it is a job's, it ends no channel and meets no leg
+/// (`run::pushed`).
 pub(super) enum Leg {
     Advertisement,
     Read,
-    Completion,
 }
 
 impl Failed {
@@ -99,24 +93,21 @@ impl Failed {
     /// another dial. A refusal of this box's *read* is REMOTE §5.1's one-reader
     /// guard, which after a blip names this very machine — a predecessor whose
     /// claim is already expiring, so a foot that took it as final would make
-    /// the first blip permanent. Every other refusal, and every answer this
-    /// foot cannot read, ends the channel: a server declining the set this box
-    /// offers is telling it another connection is serving under its name
-    /// (bl-2d78), and a server declining a capture is telling it the two ends
-    /// disagree about what is in flight.
+    /// the first blip permanent. A refusal of what this box *offers*, and every
+    /// answer this foot cannot read, ends the channel: a server declining the
+    /// set is telling it another connection is serving under its name
+    /// (bl-2d78).
     pub(super) fn at(self, leg: Leg, served: bool) -> Ending {
         match (self, leg) {
             (Self::Wire(said), _) => Ending::Again {
                 said,
                 predecessor: false,
                 served,
-                held: None,
             },
             (Self::Refused(said), Leg::Read) => Ending::Again {
                 said,
                 predecessor: true,
                 served,
-                held: None,
             },
             (Self::Refused(said) | Self::Unusable(said), _) => Ending::Over(said),
         }

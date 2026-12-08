@@ -117,9 +117,8 @@ fn a_swallowed_capture_is_posted_again_until_answered() {
     assert!(said[0].contains("held and posted again"), "{said:?}");
 }
 
-/// **A channel that is over stops posting a swallowed capture**, as the
-/// serial loop drops one on an `Over`: the job's wait ends after the channel
-/// was superseded, and nothing more is posted.
+/// **A channel that is over stops posting a swallowed capture**: the job's
+/// wait ends after the channel was superseded, and nothing more is posted.
 #[test]
 fn an_over_channel_stops_posting_a_swallowed_capture() {
     let (frames, held) = read();
@@ -136,9 +135,9 @@ fn an_over_channel_stops_posting_a_swallowed_capture() {
     assert_eq!(ops(&server), ["advertise", "invocations", "complete"]);
 }
 
-/// **A `partial` the wire swallows stops the run and drops it**, exactly as
-/// the serial loop does — the executor stops the child, nothing more is
-/// posted for it, and this host says so. The read is not touched.
+/// **A `partial` the wire swallows stops the run and drops it** — the
+/// executor stops the child, nothing more is posted for it, and this host
+/// says so. The read is not touched.
 #[test]
 fn a_swallowed_partial_drops_the_run() {
     let (frames, held) = read();

@@ -53,8 +53,8 @@ fn every_advertisement_round_trips() {
     }
 }
 
-/// The follow-class read round-trips in both forms: the serial one carries no
-/// field, and the pushing one carries the ids this host holds (REMOTE §5.8).
+/// The follow-class read round-trips in both forms: the bare one carries no
+/// field, and the held one carries the ids this host holds (REMOTE §5.8).
 #[test]
 fn the_follow_class_read_round_trips() {
     assert_eq!(gestures::invocations(None).to_string(), INVOCATIONS[0]);

@@ -25,11 +25,11 @@ use crate::run::{Notice, Pause};
 use crate::test_support::server::{Dial, Server};
 use crate::test_support::{Notices, Scratch, mint, unwaited};
 
-/// A channel to a server that pushes, scripted per dial in the order dialled.
+/// A channel to a server scripted per dial, in the order dialled.
 pub(super) fn pushing(script: Vec<Dial>) -> (Scratch, Server, Channel) {
     let scratch = Scratch::new();
     mint::material(scratch.path());
-    let server = Server::pushing(scratch.path(), script);
+    let server = Server::scripted(scratch.path(), script);
     let held = read_dir(scratch.path())
         .expect("readable")
         .expect("provisioned");
@@ -273,23 +273,12 @@ fn a_quiet_read_is_dialled_again() {
     drop(quiet);
 }
 
-/// **An edition-31 server is read serially**: no `holding`, and nothing held
-/// open — the old loop, byte for byte.
-#[test]
-fn an_edition_31_server_gets_the_serial_read() {
-    let script = vec![Dial::one(advertised()), Dial::one(super::refusal("stop"))];
-    let (_scratch, server, mut channel) = super::stream::streaming(script);
-    let ending = hold(&mut channel, &set(), echo, &aside(), None, &mut idle());
-    assert!(matches!(ending, Ending::Again { .. }));
-    assert_eq!(super::gesture(&server, 1), json!({"op": "invocations"}));
-}
-
 /// **A pushing read that cannot be dialled is the wire**, at the read's leg,
 /// and the channel is dialled again.
 #[test]
 fn a_pushing_read_that_cannot_be_dialled_is_the_wire() {
     let (_scratch, _server, mut channel) =
         pushing(vec![Dial::one(advertised()), Dial::Unreachable]);
-    let ending = hold(&mut channel, &set(), echo, &aside(), None, &mut idle());
+    let ending = hold(&mut channel, &set(), echo, &mut idle());
     assert!(matches!(ending, Ending::Again { served: false, .. }));
 }

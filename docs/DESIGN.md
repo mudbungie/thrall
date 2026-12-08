@@ -60,11 +60,11 @@ REMOTE §2's nouns, unchanged and not re-minted here:
 A thrall is a client that is a tool host and **only** a tool host. Its whole
 life is one loop:
 
-    advertise → { wait on the mailbox → execute → post the capture
-                  → advertise } → forever
+    advertise → hold one read open → { a job arrives → execute it on its own
+                                       thread, posting as it goes } → forever
 
-The trailing re-assertion is §3.7's, and it is why the loop is written with two
-advertisements rather than one.
+The set is presented once per channel, before the read, and not again while
+that read is open (§3.7, §3.13).
 
 ## 2. What thrall may never become
 
@@ -114,10 +114,8 @@ to add and would dissolve the reason thrall exists.
   `material::REMEDY`, rather than passing on the PEM reader's *"no items
   found"*.
 - **It runs every job it is pushed at once, and holds no backlog** (§3.13,
-  yog REMOTE §5.8). To a server that pushes, there is no limit and no queue on
-  this box: what it has not started is still the server's. To an older server
-  it runs one invocation at a time, per channel, as it always did — which is
-  what makes a busy foot *absent* there. **Channels never wait on each other**:
+  yog REMOTE §5.8). There is no limit and no queue on this box: what it has not
+  started is still the server's. **Channels never wait on each other**:
   a box holding two entries is two trust relationships with two servers, and
   queueing one behind the other would make this foot absent from one of them
   for reasons that server's operator cannot see. Each channel is a thread with
@@ -357,16 +355,16 @@ things locally, and it is not a sandbox:
   refuse a fork that would have worked.
 - **The bound, over a process group**: the child is spawned as the leader of
   a group of its own, that group is asked to stop with `SIGTERM`, the grace is
-  waited out on the child, and then the group is killed. **Which bound it is
-  depends on the server's edition** (§3.12): to a server that reads a capture
-  in pieces the bound is the asker's listening — a refused post is the stop,
-  and no clock of this box's applies — and to an older one it is this box's
-  fixed two minutes (`exec::DEADLINE`).
+  waited out on the child, and then the group is killed. **The bound is the
+  asker's listening** (§3.12): a refused post is the stop, and no clock of
+  this box's applies. The executor still carries a fixed two minutes
+  (`exec::DEADLINE`) for a run handed nowhere to post, which the loop never
+  does since bl-25a0; deleting that arm is bl-49aa.
 - **The size of a post** (bl-6028): each stream of one post is carried up to
-  `exec::CAPTURE_LIMIT` and no further. For a run that is one capture that is
-  a bound on what this box will *answer with*, never on what the tool may
-  write — the tool runs to its own end and its exit code is its own. A run
-  posted in pieces loses nothing to it (§3.12).
+  `exec::CAPTURE_LIMIT` and no further. A run is posted in pieces and loses
+  nothing to it (§3.12); for a run handed nowhere to post — bl-49aa's arm,
+  above — it is a bound on what this box will *answer with*, never on what the
+  tool may write.
 
 Everything else is the box's. The child runs as this process's user, with this
 process's environment less the git scrub the spawn boundary performs — no
@@ -403,7 +401,7 @@ The deadline means the invocation is over; it does not mean the box is swept.
 *every* writer has closed, and a tool that backgrounds a helper hands that
 helper the same stdout and stderr write ends. So a foot that bounded the child
 and then drained the pipes bounded nothing — the drain waited on a stranger it
-never started, the invocation earned no capture, and the serial loop behind it
+never started, the invocation earned no capture, and the loop behind it
 waited too, which is the hang §1's whole leg exists to exclude. Nothing
 recovered it, and §3.8's redial would not have: the wedge was inside the
 hand-off, where the channel is neither failing nor waiting on a server — a
@@ -527,16 +525,16 @@ today**: the newest are `partial` at 28 (§3.12; REMOTE §5.7), `superseded` at 
 and `holding` at 32 (REMOTE §5.1, §5.8), all of which the floor passed, and
 `corpus::ledger::tests` pins both facts rather than leaving them a coincidence.
 The preface carries `edition` beside `protocol`: this build states **33** — the
-newest stamp on a shape it speaks, and never less than the floor — and a peer
-that states none is read as the floor. The server's edition is kept by the
-channel at every dial, and two gates read it: a foot writes `partial` only to a
-server that states 28 or more (`hello::STREAMS`) and `holding` only to one that
-states 32 or more (`hello::PUSHES`). **Both are under the floor, so every
-server of major 20 passes both**, and the one-post completion and the serial
-read this document still describes for *an older server* are paths no
-conforming server reaches; deleting them and the two gates is bl-25a0. The
-receipt's `partial` is ignored, not decoded — a foot has no use for being told
-it posted.
+newest stamp on a shape it speaks, and never less than the floor. **A foot
+states its edition and reads nobody's** (bl-25a0). It used to keep the
+server's at every dial and gate two keys on it — `partial` at 28, `holding` at
+32. Both stamps are under the floor, so every server of major 20 reads both,
+and the gates, the edition the channel kept, and the one-post completion and
+serial read behind them were deleted: there is one loop, and it streams and
+holds one read open against every server it can dial (§3.12, §3.13). A key
+stamped above the floor would need a gate again, and the ledger test above is
+what fails the re-vendor that adds one. The receipt's `partial` is ignored,
+not decoded — a foot has no use for being told it posted.
 
 **The by-hand re-vendor comparison is a replay now.** Every re-vendor up to 18
 was paid for by reading the server's frames against this crate's, shape by shape
@@ -585,66 +583,41 @@ matters. Vendoring the corpus as `.rs` rather than as yog's `.json` files is
 survive a build from the registry, and would then ship a test fixture inside a
 released crate.
 
-### 3.7 The set is keyed on the identity, and a working foot is absent
+### 3.7 The set is keyed on the identity, and a foot's read is always open
 
 REMOTE §5.1 stores one advertised set per client identity. It is a fact about a
 *machine*, so it is not scoped to a connection — which means any connection
-bearing this box's certificate may replace it, and the box that is running has
+bearing this box's certificate may present one, and the box that is running has
 nothing in the protocol that would tell it (there is no version on the set, no
 generation, and no receipt on the read that names which set is in force).
 
-The server closed the half it can see (yog bl-1462, REMOTE §5.1): a second
-concurrent follow-class read under one identity is refused, and an
-advertisement that would **change** the set in force is refused while that
-client holds a parked read. That covers the whole of an idle foot's life,
-because an idle foot is parked.
+**What tells it is the read** (§3.8, §3.13). An accepted advertisement is a new
+activation of the certificate: the server ends whatever read that certificate
+holds and answers it `superseded`. A foot holds one read open for as long as
+it is up — idle or working, because its jobs run on threads of their own — so
+a second presenter is something it always hears about, and it stops that
+channel and says why.
 
-It cannot cover the window this foot opens itself. §3.1's dial-in shape means
-one connection per ask, held only while waiting — and the one a run's posts
-share (§3.12) is not a read — so while a tool runs, this
-box holds no parked read, the server cannot tell it apart from a machine that
-has gone away, and a set replaced in that window would stand until the process
-was restarted, with every later invocation refused for a tool that plainly
-exists.
+**So the set is presented once per channel, before the read, and never again
+on it** (`run::hold`). Presenting it again would end this foot's own read. A
+redial makes a fresh channel and presents again; a changed document takes a
+new process (§3.13).
 
-**So, to a server that does not push, the set is asserted again at the end of
-every hand-off** (bl-2d78). A pushing channel never opens the window — its read
-is open while it works — and must not advertise while that read is open, so it
-advertises once per connection, before the read (§3.13). The
-window is bounded by one tool's runtime instead of by the process lifetime, and
-an idle foot pays nothing: no hand-off ends, so nothing is said. The server
-writes only when the set differs, so the ordinary re-assertion is a comparison
-and no write.
+This section used to describe more, and none of it is in the tree (bl-25a0).
+A foot that ran one job at a time held no read while it worked, so it asserted
+the set again after every hand-off and reported a re-assertion the server had
+to *write* as a disarming. That loop existed for servers below edition 32,
+major 20 was cut at 33, and it was deleted with the gate that chose it. The
+receipt's `wrote` is still decoded and nothing acts on it (bl-49aa).
 
-**And since PROTOCOL 8 it buys knowing too** (yog bl-66d4, consumed in
-bl-e0f0). `advertised` carries `wrote`: false when the server compared, true
-when it changed the document. So a re-assertion that WROTE is this box learning
-it was disarmed while it was absent — the set it presented was not the set in
-force — and the foot **says so** instead of healing in silence, which was the
-whole of what bl-2d78 could not close from this end.
-
-Three properties of that reading, and each is a decision:
-
-- **A `true` on the FIRST presentation of a channel says nothing.** Every fresh
-  channel presents into whatever the server happens to hold, and the ordinary
-  first presentation writes. Only a presentation made after a hand-off this
-  foot just performed can tell a rival from a beginning.
-- **It does not end the channel.** The set is back and the tools work; a foot
-  that exited here would hand the box to the rival by leaving. Compare the
-  *refused* re-assertion, which does end it — there the server is telling this
-  foot that another connection is serving under its name right now, and this
-  one is not the machine in force. Two readings of one hazard, two answers.
-- **It goes to a sink, not to the return.** This sentence has to be said with
-  the channel still up, and nothing that returns can say it. So the sink is a
-  parameter (`run::Notice`) for the same reason the executor is, and the one
-  effect — writing to this process's stderr — lives in `src/main.rs`, where a
-  test reads notices back as values instead. In `fan` each channel's notices
-  carry that channel's name, the same prefix its ending sentence carries.
-  **Since bl-e834 every sentence goes here**, endings included: a channel's
-  return value is read at a join, and a join waits on the siblings (§3.9).
-
-The foot cannot tell a rival from a server that lost what it was holding, so
-the sentence names both readings rather than guessing one.
+**Sentences go to a sink, not to the return.** What a foot says while a
+channel is still up cannot be said by anything that returns. So the sink is a
+parameter (`run::Notice`) for the same reason the executor is, and the one
+effect — writing to this process's stderr — lives in `src/main.rs`, where a
+test reads notices back as values instead. In `fan` each channel's notices
+carry that channel's name, the same prefix its ending sentence carries.
+**Since bl-e834 every sentence goes here**, endings included: a channel's
+return value is read at a join, and a join waits on the siblings (§3.9).
 
 ### 3.8 The redial, and what does not cross one (bl-916d)
 
@@ -701,8 +674,10 @@ whatever read that certificate holds and grants the next one. So a restarted
 foot — tool document edited or not — is serving in the time it takes to dial
 twice, and a redial after a drop takes its own queue back the same way,
 because every channel opens with the advertisement. The advertisement is no
-longer refused for a parked read, and the refused read is what a foot meets
-only from a server older than edition 29, where everything above still holds.
+longer refused for a parked read, and the refused read is what a foot met
+only from a server older than edition 29 — which no server of major 20 is.
+The classification and its wait are still in the tree (`run::redial`'s
+`PREDECESSOR`); bl-49aa decides whether they go.
 
 **The read that was ended is answered `superseded`, and a foot that hears it
 stops that channel for good.** It is the `invocations` reply with no rows and
@@ -809,35 +784,24 @@ under. Four consequences, and each is deliberate:
   operator's to make idempotent, on the box where the containment already lives
   (§3.5).
 
-  **What that refusal did not reach is the capture already on this process's
-  stack.** bl-9261's second reason was that keeping it would mean holding it
-  *"for an interval nothing can name"*, and that is answered rather than
-  contradicted: it is not held and waited on, it is **posted as the first act
-  of the next dial** — after the advertisement and before that channel's first
-  follow-class read, because the read is what releases the lease (REMOTE §5.3),
-  so a capture posted ahead of it lands on a slot the server still holds with no
-  capture and the driver collects a result this box computed once. The interval
-  is named by that act: until the next channel's first gesture is answered,
-  landed or refused. A refusal of the re-post is dropped and the channel reads
-  on — the server has swept, restarted, or already answered the driver, and none
-  of those is terminal — and a completion the SERVER refused carries nothing at
-  all, because a refusal says the two ends disagree about what is in flight.
-  **This is one capture, on the loop's own stack, and it is not a ledger**
-  (`run::held`): no id set, no comparison, no suppression, and nothing that
-  outlives the process — an invocation redelivered with no held capture is run
-  again, undeduped, exactly as the paragraph above says.
+  **What that refusal did not reach is the capture already on a job's own
+  stack** (`run::held`, `run::pushed`). A final post the wire swallowed is
+  posted again by the job that computed it, on a connection of its own, after
+  the redial's own waits, until the server answers it or the channel is over.
+  The job's thread is alive the whole time, so its id is in `holding` on every
+  read this host opens and the server leaves the slot alone (REMOTE §5.6
+  ruling 1's note for a pushing host). A refusal of the re-post is dropped —
+  the server has swept, restarted, or already answered the driver, and none of
+  those is terminal. **This is one capture per job, and it is not a ledger**:
+  no id set, no comparison, no suppression, and nothing that outlives the
+  process — an invocation redelivered that this host is not running is run
+  again, undeduped, exactly as the paragraph above says. Until bl-25a0 a
+  capture also crossed the redial itself, posted first on the next dial; that
+  was the serial loop's, and went with it.
 
-- **The disarming is not remembered.** §3.7's notice fires on a re-assertion
-  that WROTE, and is silent on a channel's FIRST presentation because every
-  fresh channel presents into whatever the server happens to hold. A redial's
-  presentation is a first presentation, so it stays silent — and a foot that
-  remembered having been disarmed and read the next one as a rival would cry
-  rival on the most ordinary redial there is: the server restarted, or this
-  box's own dying predecessor wrote last. That is the noise that gets the real
-  notice ignored. **The healing crosses a redial and the knowing does not**, and
-  the healing is the half that matters: the re-presentation restores the set on
-  every new connection whether or not anything says so, which REMOTE §5.3 calls
-  a coarser instance of the same self-heal.
+- **What crosses is the jobs, and they are threads.** The next channel's read
+  states every job still running as `holding` (§3.13). Nothing else about the
+  last channel is kept.
 - **It is not a session resume, and there is nothing to resume.** A foot that
   carried state across the gap would be a foot with a world, which §2 refuses.
 - **The sentence has to be said as it happens.** Under a loop the sentence that
@@ -916,9 +880,9 @@ ended at the next logout, never came back from the exits §3.9 reports, and neve
 picked up a release.
 
 **The consequence is invisible from both ends, which is what makes it a design
-problem rather than an operational one.** §3.7 rules that a working foot is
-*absent* from the server's view — the advertised set is stored per identity and
-a foot that is up is simply a set that is present. A server whose foot is not
+problem rather than an operational one.** The advertised set is stored per
+identity (§3.7), and it outlives the process that presented it. A server whose
+foot is not
 running sees an identity that advertised once and has not since; it has no probe
 to send, because §3.1 forbids it speaking first. So the box holds a certificate,
 holds a tool document, holds a channel directory, and executes nothing, and
@@ -1031,10 +995,11 @@ alternative name, anything else as a DNS name — so every host the operator
 lists must be on the server's certificate. An endpoint that names no server
 refuses when the channel opens, before anything is dialled.
 
-**Nothing is held between asks.** A connection is one per ask (§3.7). The held
+**Nothing is held between asks.** A connection is one per ask (§3.1). The held
 connection existed only because a punch cost seconds; a dial costs milliseconds
-again. The one exception is §3.12's: the posts of one run share a connection,
-for the length of that run.
+again. The two exceptions are §3.13's and §3.12's: the read stays open for as
+long as the foot is up, and the posts of one run share a connection for the
+length of that run.
 
 ### 3.12 A capture is N posts, and a run lives while its asker listens (bl-769b)
 
@@ -1042,12 +1007,11 @@ yog `docs/REMOTE.md` §5.7 is the authority; this is what thrall does about it.
 It amends three things this document used to say flatly: that a capture is one
 post, that a child has two minutes, and that the capture limit bounds a run.
 
-**The switch is the server's edition and nothing else.** Every dial reads the
-server's preface, and the channel keeps the edition it states
-(`Channel::streams`). At 28 or more — the stamp of `partial` — every run of
-every tool is posted in pieces. Below it, every run is one capture under the
-two-minute deadline and the per-run limit, exactly as before. There is no
-per-entry key and no flag: a switch would be a second form.
+**There is no switch.** Every run of every tool is posted in pieces. Until
+bl-25a0 the server's edition chose — below 28 a run was one capture, under a
+two-minute deadline and a per-run limit — and no server of major 20 is below
+28 (§3.6). There is no per-entry key and no flag: a switch would be a second
+form.
 
 **What a streamed run does, in order.**
 
@@ -1066,12 +1030,15 @@ per-entry key and no flag: a switch would be a second form.
 
 **What the answer to a post does** (`run::held::run`).
 
-| Answer | The child | The channel |
+A post is a job's, on a connection of its own (§3.13), so no answer to one
+ends the channel or touches its read.
+
+| Answer | The child | The job |
 |---|---|---|
-| Refused in band — nobody polled for thirty seconds, or the slot is gone | Stopped by the cascade (§3.5) | Reads on. The run is dropped and nothing is posted for it again. A refusal of the `capture` post is dropped the same way. **Never the end of the channel** — it is the asker's ordinary stop |
-| The wire, on a `partial` | Stopped: a run nobody can be told about has no asker | Dialled again (§3.8), carrying nothing |
-| The wire, on the `capture` post | Already exited | Dialled again, and the capture — the unposted remainder — is posted first on the next dial, as §3.8 always had it. A pushed job (§3.13) posts it again itself, on its own connection, after the redial's waits, until it is answered or the channel is over |
-| An answer no gesture can earn | Stopped | Over, as at any leg |
+| Refused in band — nobody polled for thirty seconds, or the slot is gone | Stopped by the cascade (§3.5) | Over, silently. The run is dropped and nothing is posted for it again. A refusal of the `capture` post is dropped the same way — it is the asker's ordinary stop |
+| The wire, on a `partial` | Stopped: a run nobody can be told about has no asker | Over, and this host says the run was stopped |
+| The wire, on the `capture` post | Already exited | Holds the capture — the unposted remainder — and posts it again after the redial's waits, until it is answered or the channel is over (§3.8). This host says so once |
+| An answer no gesture can earn | Stopped | Over, and this host says the run was stopped |
 
 **One dial is tried twice.** A run's first post opens its connection, and a
 ladder that cannot be climbed is climbed once more, with no wait
@@ -1086,24 +1053,19 @@ The final read after the child exits is unpaced and keeps what fits, with the
 old sentence for anything past it — which takes a megabyte arriving between
 the last post and the exit.
 
-**What it costs, said plainly.** A streamed run has no deadline of this box's.
-A tool that hangs runs for as long as its asker keeps polling, and the party
-that stops it is the server refusing a post. To a server that does not push,
-a foot is still serial per channel (§2), so a long model call there is a tool
-call waiting; to one that pushes, nothing waits (§3.13).
+**What it costs, said plainly.** A run has no deadline of this box's. A tool
+that hangs runs for as long as its asker keeps polling, and the party that
+stops it is the server refusing a post. Nothing waits behind it (§3.13).
 
 ### 3.13 Push, not poll (bl-a7f0; yog REMOTE §5.8)
 
 yog `docs/REMOTE.md` §5.8 is the authority; this is what thrall does about it.
 
-**The switch is the server's edition.** Every dial reads it (§3.12); at 32 or
-more — the stamp of `holding` — the channel pushes (`Channel::pushes`). Below
-it the loop is the serial one, byte for byte. It is one loop
-(`run::hold`): a serial read is a read that ends after its one frame, and an
-empty serial answer is read past exactly as a heartbeat is. Only two things
-differ, and both turn on the one predicate: which read is sent and how its
-answer is read (`run::hold::read`), and whether a job runs here, in turn, with
-the set asserted again after it — or on a thread of its own.
+**There is no switch.** Until bl-25a0 the server's edition chose between this
+and a serial loop — one read answered once, each job run in turn, the set
+asserted again after it — for servers below 32. Major 20 was cut at 33
+(§3.6), so the serial loop and its gate were deleted and `run::hold` is this
+loop alone.
 
 **What a pushing channel does, in order.**
 
@@ -1135,7 +1097,7 @@ be listed forever. Unlisting it is safe either way: the server has already
 ended a refused slot, and answers a posted-for slot that is no longer listed
 in doubt. A final post the wire swallowed keeps its id listed and is posted
 again by its job until it is answered (REMOTE §5.6 ruling 1's note) — or until
-the channel is over, which drops it as the serial loop's `Over` does.
+the channel is over, which drops it.
 
 **The hazards, and their answers.**
 
@@ -1154,8 +1116,8 @@ the channel is over, which drops it as the serial loop's `Over` does.
   outcome is safe: listed and finished is ignored, unlisted and finished has
   nothing left to hand out.
 - **The process killed with jobs running.** Children lead their own process
-  groups (§3.5) and are not signalled by this process's death, exactly as a
-  serial foot's one child is not; the next process lists nothing, and the
+  groups (§3.5) and are not signalled by this process's death; the next
+  process lists nothing, and the
   server hands unposted work out again and answers posted work in doubt
   (REMOTE §5.8.2).
 
@@ -1175,13 +1137,13 @@ it. Rows below the line are unbuilt; each names the ball that will build it.
 | `src/lib.rs` | Crate root. Module declarations and the crate's own statement of what it is. |
 | `src/cli.rs` | The command line as a pure function: arguments in, a `Verdict` (exit code + text) out. No process state is touched, which is what lets `main.rs` be the one coverage exclusion without excluding a decision. |
 | `src/main.rs` | The process entry and nothing else: argv in, stream selected by the code, exit. The single `tarpaulin.toml` exclusion. |
-| `src/channel.rs` | **The channel** (bl-a4a5): one wire to one server. There is an `ask`, and a `post` that is the same ask over the connection a run holds (§3.12) — the shape of the file is the dial-in invariant. A connection is one per ask, held only while waiting; the entry's endpoints, the one kept for the run and the server's edition live here (§3.11). |
+| `src/channel.rs` | **The channel** (bl-a4a5): one wire to one server. There is an `ask`, and a `post` that is the same ask over the connection a run holds (§3.12) — the shape of the file is the dial-in invariant. A connection is one per ask, held only while waiting; the read's is held open (§3.13). The entry's endpoints and the one kept for the run live here (§3.11). |
 | `src/channel/line.rs` | **One open connection** (bl-769b, §3.12): the two prefaces, a request written, an answer read to its terminator, and the sentence a failure earns. Split from `channel.rs` on the seam between which server and this connection to it. |
 | `src/channel/failure.rs` | Why a channel could not carry a gesture, in the two classes that differ in what to do next — the wire, and version skew (split from `channel.rs` by bl-0a8b at the pre-split band). |
 | `src/channel/ladder.rs` | **The dial ladder** (§3.11, bl-bc2c): the endpoint that answered last, then every other the entry states, each one TCP connect and the mTLS handshake over it under a bound — stopping at the first that connects and verifies and saying which it was (bl-45e9). The registration door is reached through the same connect. |
 | `src/channel/frame.rs` | The framing: a big-endian `u32` length, then that many bytes of JSON; a zero-length frame terminates an answer (REMOTE §3). |
-| `src/channel/hello.rs` | The version preface, and this end's half of it — state the major and the edition beside it (REMOTE §3.2), confirm, refuse fail-closed naming both versions. The server's edition comes back from the confirmation, defaulted at the floor when it states none, and the channel keeps it (§3.12). The number itself is in no Rust file: the repo-root `PROTOCOL` file states it and `build.rs` compiles it into the constant this module re-exports (bl-c618), because the release gates that read it are other repositories fetching one path out of a tree they do not build. A foot never *admits*, because a foot is never dialled. It also draws §3.8's one distinction REMOTE does not: a preface that arrived and states a version this end cannot speak is skew, one that never arrived is the wire. |
-| `src/channel/hello/version.rs` | The vendored numbers and nothing else (bl-6fcf): the major, the edition this build states, the floor an absent one reads as, and the edition a server must state before this foot streams to it (bl-769b). Split from the exchange because they are the SERVER's facts copied, and a re-vendor rewrites this file alone. |
+| `src/channel/hello.rs` | The version preface, and this end's half of it — state the major and the edition beside it (REMOTE §3.2), confirm, refuse fail-closed naming both versions. The server's edition is not read: nothing a foot writes is stamped above the floor (§3.6, bl-25a0). The number itself is in no Rust file: the repo-root `PROTOCOL` file states it and `build.rs` compiles it into the constant this module re-exports (bl-c618), because the release gates that read it are other repositories fetching one path out of a tree they do not build. A foot never *admits*, because a foot is never dialled. It also draws §3.8's one distinction REMOTE does not: a preface that arrived and states a version this end cannot speak is skew, one that never arrived is the wire. |
+| `src/channel/hello/version.rs` | The vendored numbers and nothing else (bl-6fcf): the major, and the edition this build states. Split from the exchange because they are the SERVER's facts copied, and a re-vendor rewrites this file alone. |
 | `src/channel/tls.rs` | The rustls client configuration: the operator CA as anchors, this box's leaf as its identity, and the one provider of the crate named rather than defaulted — `aws-lc-rs`, whose first key-exchange group is the hybrid post-quantum `X25519MLKEM768` (bl-9e29, 2026-12-03; `ring` before it, which has none). A peer offering only X25519 is still reached. |
 | `src/channel/leaf.rs` | The foot grade, read off this box's own certificate — a DER walk, because thrall links no certificate library. |
 | `src/channel/material.rs` | What an entry holds, and the three answers a directory can give: nothing, half, or a channel — the address read as a list, one endpoint per line (§3.11). It only reads; `register` is what files one. |
@@ -1192,11 +1154,11 @@ it. Rows below the line are unbuilt; each names the ball that will build it.
 | `src/gestures.rs` | **The foot set** (bl-a2ea): `advertise`, `invocations`, `complete`, and the answers they can earn. The enumeration is the enforcement thrall can keep — there is no spelling here for a fourth verb. |
 | `src/invocation.rs` | What crosses the routing leg: the invocation a foot is handed and the capture it hands back, each in one strict spelling. |
 | `src/run.rs` | **The loop**, and the three seams that are parameters: what runs a command (`Handoff`), where a channel says something while it is still serving (`Notice`, §3.7) and where it waits between dials (`Pause`, §3.8). All three are effects no test can read back, so the one implementation of each is `src/main.rs`'s — which is what lets the whole conversation be tested against a real server, a one-line executor and two recorders. This file itself is `fan`: every channel this box holds, one thread each — and `served`, which says a channel's terminal sentence in that channel's own thread rather than at the join (§3.9). |
-| `src/run/hold.rs` | **One channel's conversation** (split from `run.rs` by bl-916d): present, wait, hand off, answer, present again — or, to a server that pushes, present once and start each pushed job (§3.13). One loop for both. |
-| `src/run/hold/read.rs` | **The read, in its two forms** (bl-a7f0, §3.13): answered once and the connection dropped before any of it runs, or held open and read a frame at a time. |
+| `src/run/hold.rs` | **One channel's conversation** (split from `run.rs` by bl-916d): present once, hold one read open, and start each job it is handed (§3.13). |
+| `src/run/hold/read.rs` | **The read** (bl-a7f0, §3.13): held open and read a frame at a time. |
 | `src/run/pushed.rs` | **The jobs a pushing read has handed this channel** (bl-a7f0, §3.13): each on its own thread and its own connection, `holding` read off the threads still running, a swallowed final post posted again, and the wait for them all when the channel is over. |
 | `src/run/hold/ending.rs` | **How a channel ended, and who ended it** (split from `hold.rs` by bl-5d62): the `Ending`, the party that failed, and the leg it failed at — the classification of §3.8's table, kept apart from the conversation that produces it because they are two questions. |
-| `src/run/held.rs` | **The capture going back** (bl-f9d2): one invocation run and posted — once, or in pieces with a refused post dropping the run (bl-769b, §3.12) — and the one this process is still holding when that post fails on the wire — carried out with the ending and posted first on the next dial, ahead of the read that releases the server's lease (§3.8, REMOTE §5.6 ruling 1). |
+| `src/run/held.rs` | **The capture going back** (bl-f9d2): one invocation run and posted in pieces, a refused post dropping the run (bl-769b, §3.12) — and the capture a job is still holding when its final post fails on the wire, which that job posts again (§3.8, REMOTE §5.6 ruling 1). |
 | `src/run/redial.rs` | **One channel's lifetime** (bl-916d): the endings worth another dial, the backoff that settles, and the sentence said in the meantime. It is a separate file because it is a separate question — what happened, against what to do about it — and because its whole decision is three numbers and one line of arithmetic, testable as values. |
 | `src/exec.rs` | **The executor's dispatch** (bl-4cda): which entry an invocation names, whose working directory it may run in (§3.4's `subject_cwd`), and the three facts that come back. Every outcome is a capture — a tool that ran, one that overran, one nobody was listening to, a name this box does not carry, a command that would not start. |
 | `src/exec/stream.rs` | **A run posted while it is produced** (bl-769b, §3.12): the cadence, and where a stream may be cut so no character is split. |

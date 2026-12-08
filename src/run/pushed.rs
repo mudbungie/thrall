@@ -34,7 +34,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
 use super::held;
-use super::hold::Ending;
 use super::redial::{FIRST, next};
 use super::{Handoff, Notice, Pause};
 use crate::channel::Channel;
@@ -45,8 +44,7 @@ use crate::invocation::Invocation;
 pub(crate) struct Pushed {
     running: Vec<(String, JoinHandle<()>)>,
     /// Set when the channel is over: a job holding a capture the wire
-    /// swallowed stops posting it again, as the serial loop drops one on an
-    /// `Over` (`Held::carried_by`).
+    /// swallowed stops posting it again.
     over: Arc<AtomicBool>,
     notice: Notice,
     pause: Pause,
@@ -124,16 +122,15 @@ impl Pushed {
     }
 }
 
-/// **One pushed job, from the hand-off to the answered post** — the serial
-/// loop's own run (`held::run`), on a connection of its own.
+/// **One pushed job, from the hand-off to the answered post** (`held::run`),
+/// on a connection of its own.
 ///
 /// Three ways out, and the thread ending is what takes the id out of
 /// `holding` in every one of them:
 ///
 /// - the final post was answered, landed or refused — the ordinary end;
 /// - a `partial` post could not be made: the executor stopped the child, the
-///   run is dropped and nothing more is posted for it, exactly as the serial
-///   loop drops it; this host says so;
+///   run is dropped and nothing more is posted for it; this host says so;
 /// - **the wire swallowed the final post**: the capture is held, and posted
 ///   again after the redial's own waits until the server answers it. The id
 ///   stays in `holding` the whole time, so the server leaves the slot alone
@@ -172,10 +169,7 @@ fn job(
         if over.load(Ordering::SeqCst) {
             return;
         }
-        let Some(Ending::Again {
-            held: Some(again), ..
-        }) = held.post(channel)
-        else {
+        let Some(again) = held.post(channel) else {
             return;
         };
         held = again;

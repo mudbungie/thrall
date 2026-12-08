@@ -20,12 +20,13 @@
 //! server's mailbox lease rather than this loop's. DESIGN §3.8 states what
 //! that costs and why it is the right price.
 //!
-//! **One thing crosses, and it is an act rather than a memory** (REMOTE §5.6
-//! ruling 1, `run::held`): a capture this box computed and the wire swallowed
-//! on the way back. The next dial posts it first and is done with it — landed,
-//! refused or dropped — before it reads. That is not a resumed session and not
-//! a ledger: one capture, on this loop's stack, spent on the next channel's
-//! first act.
+//! **One thing crosses, and it is threads rather than a memory** (REMOTE
+//! §5.8, `run::pushed`): the jobs this host was handed and is still running,
+//! whose ids the next read states as `holding`. A job whose final post the
+//! wire swallowed is one of them — it posts its own capture again on its own
+//! connection until the server answers (REMOTE §5.6 ruling 1, `run::held`).
+//! That is not a resumed session and not a ledger: a job that has finished is
+//! gone from the list.
 //!
 //! **It must not hammer, so the wait is the whole of this file's decision.**
 //! Three numbers and one line of arithmetic ([`next`]), kept apart from the
@@ -99,19 +100,13 @@ pub(crate) fn redial(
         Err(reason) => return reason,
     };
     let mut series = FIRST;
-    // The one thing that crosses a redial, and it crosses forward rather than
-    // being remembered: a capture the wire swallowed, posted by the next dial
-    // before its first read (REMOTE §5.6 ruling 1, `run::held`). It is at most
-    // one, it is this loop's stack and nowhere else, and it goes no further
-    // than the next channel's first act.
-    let mut held = None;
-    // The other thing that crosses, and only to a server that pushes (REMOTE
-    // §5.8): the jobs still running, whose ids the next read states as
-    // `holding`. They are threads, not memory — a job that has finished is
-    // gone from the list — and the channel waits for them before it is over.
+    // The one thing that crosses a redial (REMOTE §5.8): the jobs still
+    // running, whose ids the next read states as `holding`. They are threads,
+    // not memory — a job that has finished is gone from the list — and the
+    // channel waits for them before it is over.
     let mut pushed = Pushed::new(notice, pause);
     loop {
-        match hold(&mut channel, set, handoff, notice, held.take(), &mut pushed) {
+        match hold(&mut channel, set, handoff, &mut pushed) {
             Ending::Over(said) => {
                 pushed.settle();
                 return said;
@@ -120,9 +115,7 @@ pub(crate) fn redial(
                 said,
                 predecessor,
                 served,
-                held: carried,
             } => {
-                held = carried;
                 let (wait, then) = next(series, predecessor, served);
                 series = then;
                 notice(&waiting(&said, predecessor, wait));

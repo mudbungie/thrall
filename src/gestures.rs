@@ -44,11 +44,10 @@ pub fn advertise(set: &[Tool]) -> Value {
 /// connection drains its own queue.
 ///
 /// **`holding` is the one optional key, and its presence is the whole
-/// signal** (REMOTE §5.8): `Some` is a pushing read stating every job this host
-/// has taken whose final post the server has not answered — possibly none —
-/// and `None` is the serial read, written byte for byte as before. It is
-/// `Some` only to a server at or past
-/// [`PUSHES`](crate::channel::hello::PUSHES).
+/// signal** (REMOTE §5.8): `Some` is the read a serving foot holds open,
+/// stating every job this host has taken whose final post the server has not
+/// answered — possibly none. `None` is the bare read, which takes no queue
+/// and is what a registration proves its key with (`register`).
 pub fn invocations(holding: Option<&[String]>) -> Value {
     match holding {
         None => json!({ "op": "invocations" }),
@@ -66,8 +65,7 @@ pub fn complete(invocation: &str, capture: &Capture) -> Value {
 /// **Say what one invocation has written so far, and that it is not over**
 /// (REMOTE §5.7). The same op as [`complete`], carrying `partial` where that
 /// carries `capture` — a capture is N ≥ 1 posts, and this is every post but the
-/// last. It is sent only to a server whose edition can read it
-/// ([`STREAMS`](crate::channel::hello::STREAMS)).
+/// last.
 pub fn partial(invocation: &str, piece: &Piece) -> Value {
     json!({ "op": "complete", "invocation": invocation,
             "partial": piece_value(piece) })
