@@ -1,7 +1,8 @@
 +++
 title = "PROTOCOL 20: re-vendor yog's corpus at the major that removes held calls"
 created = 1796704580
-updated = 1796704580
+updated = 1796704592
+claimant = "Retraining-T1"
 priority = 1
 root_commit = "32be9f81c8ae1d50610ed025db0de83568b6736b"
 +++
