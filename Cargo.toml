@@ -116,7 +116,7 @@ include = [
 #     the server: it was the provider rustls above linked, so the manifest
 #     gained a line and the lockfile an edge — no crate, no licence, no
 #     advisory. Since bl-bc2c its one tenant is `thrall register` (yog REMOTE
-#     §15.1): the P-256 key this box makes, as PKCS#8, and the SHA-256 the
+#     §15.1): the ML-DSA-87 key this box makes, as PKCS#8, and the SHA-256 the
 #     confirmation word is read off. **Since bl-9e29 that argument no longer
 #     holds**: rustls links `aws-lc-rs`, so `ring` is a crate of its own here,
 #     kept for that one tenant because the ruling that moved the provider left
@@ -172,7 +172,7 @@ rustls = { version = "0.23", default-features = false, features = [
 # tool's `input_schema` is JSON Schema carried verbatim. Hand-rolling a parser
 # for a security boundary is worse than a dependency.
 serde_json = "1"
-# The registration's key and word (bl-bc2c): a P-256 pair as PKCS#8, and
+# The registration's key and word (bl-bc2c): an ML-DSA-87 pair as PKCS#8, and
 # SHA-256. No longer the provider rustls selects (bl-9e29) — see the approved
 # set above.
 ring = "0.17"

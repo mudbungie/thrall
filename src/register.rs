@@ -4,7 +4,7 @@
 //! In the order it happens:
 //!
 //! 1. the URL is read ([`url`]) — it carries no key and no certificate;
-//! 2. a P-256 key pair is made here ([`key`]), and the private half never
+//! 2. an ML-DSA-87 key pair is made here ([`key`]), and the private half never
 //!    leaves this box;
 //! 3. the public half is posted to the registration door over HTTPS verified
 //!    against the roots the caller hands in ([`post`]);

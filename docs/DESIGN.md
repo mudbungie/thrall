@@ -180,8 +180,9 @@ claim (`src/register.rs`). In the order it happens:
    It carries no key and no certificate. The code must be letters and digits
    and the authority a name or address the TLS layer accepts, because both are
    written into a request.
-2. **A P-256 key pair is made here** (`register::key`), with `ring`, as
-   PKCS#8. The private half is written to the entry's `client.key` at mode
+2. **An ML-DSA-87 key pair is made here** (`register::key`): 32 random bytes
+   from `ring`, as PKCS#8, whose public half rustls derives (yog REMOTE
+   §15.5). The private half is written to the entry's `client.key` at mode
    0600 and never leaves this box.
 3. **The public half is posted** (`register::post`), as PEM
    `SubjectPublicKeyInfo` in the one JSON object `{"public_key": …}`, over
@@ -1168,7 +1169,7 @@ it. Rows below the line are unbuilt; each names the ball that will build it.
 | `src/paths.rs` | The one data root, named by `$XDG_DATA_HOME` or `$HOME` and by nothing of thrall's own. Neither set is a refusal, never a relative guess. |
 | `src/register.rs` | **`thrall register <url>`** (§3.3, bl-bc2c): the claim in the order it happens — read the URL, make a key, post the public half, judge the reply, file the entry, say the word, dial the wire once. Also `web_roots`, the one place `webpki-roots` is named. |
 | `src/register/url.rs` | The registration URL read as three facts — where to connect, the `Host` to state, the path to post to — with every part judged before a byte is sent. |
-| `src/register/key.rs` | The P-256 pair made with `ring`, its public half wrapped as `SubjectPublicKeyInfo`, PEM written by hand, and the confirmation word — pinned to yog's vector. |
+| `src/register/key.rs` | The ML-DSA-87 pair: a seed from `ring`, its public half as rustls states it, PEM written by hand, and the confirmation word — pinned to yog's vector. |
 | `src/register/post.rs` | The one HTTPS request: hand-written HTTP/1.1 over `rustls`, roots as a parameter, the reply read under a cap, and anything but a `200` one answer. |
 | `src/register/claim.rs` | The door's reply read as a claim, and the claim filed as an entry: a directory made once and never overwritten, the key at 0600. |
 | `src/spawn.rs` | **The spawn boundary.** Every child process is built AND forked here — nowhere else builds a `Command`, and nowhere else spends one. It decides three things a spawn site could forget: the git-environment scrub, the **process group** the child is born leading (bl-a78e, §3.5), and the fork lock the suite needs. **Founded by bl-a4a5**, before it had a production tenant, which is the point of the row: a boundary rule that arrives after the first spawn site is a rule that has to be argued with. |

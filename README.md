@@ -203,7 +203,7 @@ an operator mints from a seat that is already connected (yog `docs/REMOTE.md`
    thrall register https://<host>/yog/register/<code>
    ```
 
-   thrall makes a P-256 key pair here — the private key never leaves this box
+   thrall makes an ML-DSA-87 key pair here — the private key never leaves this box
    — and posts the public half to that URL over HTTPS, verified against the
    public web's certificate roots. The server answers a certificate signed for
    that key, its CA, and the list of addresses to dial.

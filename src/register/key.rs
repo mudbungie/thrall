@@ -5,28 +5,28 @@
 //! it. That is the whole difference from the carried pair this replaces —
 //! a copy of the registration URL is not the device.
 //!
-//! **`ring` and nothing else.** It was the provider `rustls` linked until
-//! bl-9e29 moved the TLS stack to `aws-lc-rs`, and it stays for this file:
-//! it generates the P-256 key as PKCS#8, which is the form `rustls` reads a
-//! client key in, and hashes the word. What `ring` does not do is wrap a
-//! public key as `SubjectPublicKeyInfo` or write PEM, and both are small and
-//! fixed enough to state here — a 26-byte prefix, and base64 in 64-column
-//! lines — rather than link a crate for.
+//! **`ring` and `rustls`, and nothing else.** An ML-DSA-87 private key is 32
+//! random bytes, which `ring` draws and which are wrapped here as the PKCS#8
+//! `rustls` reads a client key in; `rustls` then answers its public half as a
+//! `SubjectPublicKeyInfo`. `ring` also hashes the word. Neither writes PEM,
+//! and base64 in 64-column lines is small enough to state here rather than
+//! link a crate for.
 
-use ring::rand::SystemRandom;
-use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use ring::rand::{SecureRandom, SystemRandom};
+use rustls::crypto::aws_lc_rs::sign::any_supported_type;
+use rustls::pki_types::PrivateKeyDer;
 
 /// The PEM label of a `SubjectPublicKeyInfo`.
 pub(super) const PUBLIC: &str = "PUBLIC KEY";
 /// The PEM label of a PKCS#8 private key.
 const PRIVATE: &str = "PRIVATE KEY";
 
-/// What a `SubjectPublicKeyInfo` for a P-256 key says before the point
-/// itself: an `id-ecPublicKey` on `prime256v1`, then a 66-byte bit string
-/// holding the 65-byte uncompressed point. 91 bytes in all, always.
-const SPKI_P256: [u8; 26] = [
-    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
-    0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+/// What the PKCS#8 of an ML-DSA-87 private key says ahead of its seed: version
+/// 0, `id-ml-dsa-87`, and the seed form of the key (RFC 9881). The 32 bytes
+/// after it are the whole private key.
+const SEED_HEAD: [u8; 22] = [
+    0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04,
+    0x03, 0x13, 0x04, 0x22, 0x80, 0x20,
 ];
 
 /// The alphabet a code and a word are written in: capitals and digits
@@ -49,18 +49,20 @@ pub(super) struct Made {
     pub(super) spki: Vec<u8>,
 }
 
-/// Make a P-256 key pair from the system's random source.
+/// Make an ML-DSA-87 key pair from the system's random source: 32 random bytes
+/// are the whole private key, and the TLS stack that will sign with it derives
+/// the public half.
 pub(super) fn make() -> Result<Made, String> {
-    let rng = SystemRandom::new();
-    let alg = &ECDSA_P256_SHA256_ASN1_SIGNING;
-    let unmade = |what: &str| format!("this box could not make a key: {what}");
-    let pkcs8 = EcdsaKeyPair::generate_pkcs8(alg, &rng).map_err(|e| unmade(&e.to_string()))?;
-    let pair =
-        EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng).map_err(|e| unmade(&e.to_string()))?;
-    Ok(Made {
-        private: pem(PRIVATE, pkcs8.as_ref()),
-        spki: [&SPKI_P256, pair.public_key().as_ref()].concat(),
-    })
+    let unmade = || "this box could not make a key".to_owned();
+    let mut seed = [0u8; 32];
+    SystemRandom::new().fill(&mut seed).map_err(|_| unmade())?;
+    let pkcs8 = [SEED_HEAD.as_slice(), &seed].concat();
+    let private = pem(PRIVATE, &pkcs8);
+    let spki = any_supported_type(&PrivateKeyDer::Pkcs8(pkcs8.into()))
+        .ok()
+        .and_then(|signer| Some(signer.public_key()?.to_vec()))
+        .ok_or_else(unmade)?;
+    Ok(Made { private, spki })
 }
 
 /// **The confirmation word**: SHA-256 over the device's public key (DER

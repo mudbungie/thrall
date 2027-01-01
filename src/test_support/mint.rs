@@ -30,8 +30,9 @@ use std::path::Path;
 /// The CA's own key. It never leaves the scratch directory, and no production
 /// path knows the name.
 const CA_KEY: &str = "ca.key";
-/// The curve every key is drawn on.
-const CURVE: &str = "ec_paramgen_curve:P-256";
+/// The algorithm every key and signature is in — the server's own mint's
+/// (yog REMOTE §15.5), so every channel this suite opens is that wire.
+const ALGORITHM: &str = "ML-DSA-87";
 /// How long a minted certificate is good for. A day, because the longest thing
 /// the suite does with one is finish.
 const DAYS: &str = "1";
@@ -103,11 +104,8 @@ fn ca(dir: &Path) {
         "req",
         "-x509",
         "-newkey",
-        "ec",
-        "-pkeyopt",
-        CURVE,
+        ALGORITHM,
         "-nodes",
-        "-sha256",
         "-days",
         DAYS,
         "-subj",
@@ -152,11 +150,8 @@ fn request(dir: &Path, name: &str, subject: &str) {
         "req",
         "-new",
         "-newkey",
-        "ec",
-        "-pkeyopt",
-        CURVE,
+        ALGORITHM,
         "-nodes",
-        "-sha256",
         "-subj",
         subject,
         "-keyout",
@@ -177,7 +172,6 @@ fn sign(dir: &Path, name: &str, san: &str, eku: &str, more: &[&str]) {
     let signing = [
         "x509",
         "-req",
-        "-sha256",
         "-days",
         DAYS,
         "-extfile",

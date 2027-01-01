@@ -20,6 +20,13 @@ INSTALL_BIN    := $(INSTALL_PREFIX)/bin
 CARGO_TARGET_DIR ?= target
 export CARGO_TARGET_DIR
 
+# The suite signs ML-DSA certificates, which needs OpenSSL 3.5. The builder
+# image keeps one off PATH beside its distribution's 3.0; take it where it
+# exists, and leave every other box's PATH alone.
+ifneq ($(wildcard /opt/openssl-3.5/bin/openssl),)
+export PATH := /opt/openssl-3.5/bin:$(PATH)
+endif
+
 all: check
 
 build:

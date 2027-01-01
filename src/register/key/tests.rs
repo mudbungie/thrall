@@ -2,6 +2,7 @@
 //! will read it for real.
 
 use super::{PUBLIC, base64, make, pem, word};
+use rustls::SignatureScheme;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, SubjectPublicKeyInfoDer};
 
@@ -46,17 +47,23 @@ fn pem_is_written_the_way_the_vector_is() {
     }
 }
 
-/// **A made key is a P-256 pair the TLS stack accepts**: the private half
+/// **A made key is an ML-DSA-87 pair the TLS stack accepts**: the private half
 /// reads back as PKCS#8 and loads as a signing key, and the public half is
-/// the 91-byte `SubjectPublicKeyInfo` of that same key. Two makes are two
+/// the 2614-byte `SubjectPublicKeyInfo` of that same key. Two makes are two
 /// keys.
 #[test]
 fn a_made_key_is_one_the_wire_can_present() {
     let made = make().expect("made");
-    assert_eq!(made.spki.len(), 91);
+    assert_eq!(made.spki.len(), 2614);
     let private = PrivateKeyDer::from_pem_slice(made.private.as_bytes()).expect("PKCS#8 PEM");
     assert!(matches!(private, PrivateKeyDer::Pkcs8(_)));
-    let signer = rustls::crypto::aws_lc_rs::sign::any_ecdsa_type(&private).expect("a P-256 key");
+    let signer = rustls::crypto::aws_lc_rs::sign::any_supported_type(&private).expect("a key");
+    assert!(
+        signer
+            .choose_scheme(&[SignatureScheme::ML_DSA_87])
+            .is_some(),
+        "it signs a handshake as ML-DSA-87"
+    );
     let stated = signer.public_key().expect("its public half");
     assert_eq!(stated.as_ref(), made.spki.as_slice());
     assert_ne!(make().expect("made").spki, made.spki);
